@@ -803,60 +803,174 @@ function goToStep(step) {
   }
 }
 
+// 完整的项目名称映射表（用于检查未匹配项和提取上年同期数据）
+const PRIOR_YEAR_BS_MAPPING = {
+  'totalAssets': ['资产总计', '资产合计'],
+  'currentAssets': ['流动资产合计', '流动资产'],
+  'nonCurrentAssets': ['非流动资产合计', '非流动资产'],
+  'cash': ['货币资金'],
+  'notesReceivable': ['应收票据'],
+  'accountsReceivable': ['应收账款'],
+  'prepayments': ['预付款项', '预付账款'],
+  'otherReceivables': ['其他应收款'],
+  'otherReceivablesSub': ['其中：其他应收款'],
+  'inventory': ['存货'],
+  'rawMaterials': ['其中：原材料', '原材料'],
+  'finishedGoods': ['库存商品', '库存商品(产成品)'],
+  'contractAssets': ['合同资产'],
+  'nonCurrentDueWithinYear': ['一年内到期的非流动资产'],
+  'otherCurrentAssets': ['其他流动资产'],
+  'fixedAssets': ['固定资产', '固定资产净值', '固定资产净额'],
+  'constructionInProgress': ['在建工程'],
+  'intangibleAssets': ['无形资产'],
+  'deferredExpenses': ['长期待摊费用'],
+  'totalLiabilities': ['负债合计', '负债总额'],
+  'currentLiabilities': ['流动负债合计', '流动负债'],
+  'nonCurrentLiabilities': ['非流动负债合计', '非流动负债'],
+  'notesPayable': ['应付票据'],
+  'accountsPayable': ['应付账款'],
+  'shortTermBorrowings': ['短期借款'],
+  'longTermBorrowings': ['长期借款'],
+  'advanceReceipts': ['预收款项', '预收账款'],
+  'contractLiabilities': ['合同负债'],
+  'employeePayables': ['应付职工薪酬'],
+  'taxPayables': ['应交税费'],
+  'otherPayables': ['其他应付款'],
+  'bondsPayable': ['应付债券'],
+  'specificPayables': ['专项应付款'],
+  'totalEquity': ['所有者权益合计', '所有者权益（或股东权益）合计'],
+  'parentEquity': ['归属于母公司所有者权益合计', '归属于母公司股东权益合计'],
+  'minorityInterests': ['少数股东权益'],
+  'shareCapital': ['实收资本（或股本）', '实收资本', '股本'],
+  'capitalReserve': ['资本公积'],
+  'retainedEarnings': ['未分配利润'],
+  'totalLiabilitiesAndEquity': ['负债和所有者权益总计', '负债和股东权益总计', '负债及所有者权益总计']
+};
+
+const PRIOR_YEAR_IS_MAPPING = {
+  'totalRevenue': ['营业总收入', '营业收入'],
+  'operatingCost': ['营业成本', '主营业务成本'],
+  'taxSurcharges': ['税金及附加', '营业税金及附加'],
+  'sellingExpenses': ['销售费用', '营业费用'],
+  'adminExpenses': ['管理费用'],
+  'rdExpenses': ['研发费用', '研究费用', '研究与开发费'],
+  'financeExpenses': ['财务费用'],
+  'interestExpense': ['利息支出'],
+  'interestIncome': ['利息收入'],
+  'exchangeLoss': ['汇兑净损失', '汇兑损益'],
+  'assetImpairment': ['资产减值损失'],
+  'creditImpairment': ['信用减值损失'],
+  'otherIncome': ['其他收益'],
+  'investmentIncome': ['投资收益'],
+  'fairValueChange': ['公允价值变动收益', '公允价值变动损益'],
+  'assetDisposalIncome': ['资产处置收益'],
+  'operatingProfit': ['营业利润'],
+  'nonOperatingIncome': ['营业外收入'],
+  'govSubsidy': ['政府补助'],
+  'nonOperatingExpenses': ['营业外支出'],
+  'totalProfit': ['利润总额'],
+  'incomeTaxExpense': ['所得税费用'],
+  'netProfit': ['净利润'],
+  'netProfitParent': ['归属于母公司所有者的净利润', '归属于母公司股东的净利润']
+};
+
 function checkUnmatchedItems() {
-  // 检查国资报表中哪些项目在上一年报表中没对应上
   const unmatched = { balanceSheet: [], incomeStatement: [] };
   if (!priorYearData) return unmatched;
 
-  // 资产负债表项目
-  const bsKeys = ['totalAssets', 'currentAssets', 'cash', 'notesReceivable', 'accountsReceivable',
-    'inventory', 'totalLiabilities', 'currentLiabilities', 'notesPayable', 'accountsPayable',
-    'shortTermBorrowings', 'longTermBorrowings', 'totalEquity', 'parentEquity'];
-  for (const key of bsKeys) {
-    const val = getPriorYearAmount('balanceSheet', key);
+  // 检查资产负债表项目是否匹配
+  for (const [key, names] of Object.entries(PRIOR_YEAR_BS_MAPPING)) {
+    const val = getPriorYearAmountFromNames('balanceSheet', names);
     if (val === null) {
       const row = STATE_REPORT_ROWS.find(r => r.key === key);
-      if (row) unmatched.balanceSheet.push(row.label.replace(/^\d+\.\s*/, ''));
+      const label = row ? row.label.replace(/^\d+\.\s*/, '') : key;
+      // 只显示与国资报表相关的项目（排除参考项）
+      const stateReportKeys = ['totalAssets','currentAssets','cash','notesReceivable','accountsReceivable',
+        'inventory','rawMaterials','finishedGoods','contractAssets','totalLiabilities',
+        'currentLiabilities','notesPayable','accountsPayable','shortTermBorrowings',
+        'longTermBorrowings','totalEquity','parentEquity','bandLiabilitiesTotal'];
+      if (stateReportKeys.includes(key)) {
+        unmatched.balanceSheet.push(label);
+      }
     }
   }
 
-  // 利润表项目
-  const isKeys = ['totalRevenue', 'operatingCost', 'taxSurcharges', 'sellingExpenses', 'adminExpenses',
-    'rdExpenses', 'financeExpenses', 'assetImpairment', 'creditImpairment', 'otherIncome',
-    'investmentIncome', 'fairValueChange', 'assetDisposalIncome', 'operatingProfit',
-    'nonOperatingIncome', 'nonOperatingExpenses', 'totalProfit', 'netProfit'];
-  for (const key of isKeys) {
-    const val = getPriorYearAmount('incomeStatement', key);
+  // 检查利润表项目是否匹配
+  for (const [key, names] of Object.entries(PRIOR_YEAR_IS_MAPPING)) {
+    const val = getPriorYearAmountFromNames('incomeStatement', names);
     if (val === null) {
       const row = STATE_REPORT_ROWS.find(r => r.key === key);
-      if (row) unmatched.incomeStatement.push(row.label.replace(/^\d+\.\s*/, ''));
+      const label = row ? row.label.replace(/^\d+\.\s*/, '') : key;
+      const stateReportKeys = ['totalRevenue','operatingCost','taxSurcharges','sellingExpenses',
+        'adminExpenses','rdExpenses','financeExpenses','assetImpairment','creditImpairment',
+        'otherIncome','investmentIncome','fairValueChange','assetDisposalIncome','operatingProfit',
+        'nonOperatingIncome','nonOperatingExpenses','govSubsidy','totalProfit','netProfit'];
+      if (stateReportKeys.includes(key)) {
+        unmatched.incomeStatement.push(label);
+      }
     }
   }
   return unmatched;
+}
+
+// 根据名称数组获取上年同期金额
+function getPriorYearAmountFromNames(reportType, names) {
+  if (!priorYearData) return null;
+  for (const name of names) {
+    const val = getPriorYearAmount(reportType, name);
+    if (val !== null) return val;
+  }
+  return null;
 }
 
 function showUnmatchedBox() {
   const unmatched = checkUnmatchedItems();
   const box = document.getElementById('unmatchedBox');
   if (!box) return;
-  if (unmatched.balanceSheet.length === 0 && unmatched.incomeStatement.length === 0) {
-    box.innerHTML = '';
-    return;
+
+  // 统计已匹配项目
+  const matched = { balanceSheet: [], incomeStatement: [] };
+  for (const [key, names] of Object.entries(PRIOR_YEAR_BS_MAPPING)) {
+    const val = getPriorYearAmountFromNames('balanceSheet', names);
+    if (val !== null) matched.balanceSheet.push(key);
   }
-  let html = '<div style="margin-top:12px; padding:12px; background:#fff3cd; border-radius:6px; border:1px solid #ffc107; font-size:0.85em;">';
-  html += '<div style="font-weight:600; color:#856404; margin-bottom:6px;">⚠️ 以下项目在上一年报表中未对应上：</div>';
-  if (unmatched.incomeStatement.length > 0) {
-    html += '<div style="margin-top:6px;"><strong style="color:#1565c0;">利润表：</strong>';
-    html += unmatched.incomeStatement.map(n => '<span style="display:inline-block; margin:2px 4px; padding:2px 8px; background:#fff; border-radius:4px; color:#721c24;">' + n + '</span>').join('');
+  for (const [key, names] of Object.entries(PRIOR_YEAR_IS_MAPPING)) {
+    const val = getPriorYearAmountFromNames('incomeStatement', names);
+    if (val !== null) matched.incomeStatement.push(key);
+  }
+
+  const totalMatched = matched.balanceSheet.length + matched.incomeStatement.length;
+  const totalUnmatched = unmatched.balanceSheet.length + unmatched.incomeStatement.length;
+
+  let html = '';
+
+  // 已匹配统计
+  if (totalMatched > 0) {
+    html += '<div style="margin-top:12px; padding:12px; background:#d4edda; border-radius:6px; border:1px solid #28a745; font-size:0.85em;">';
+    html += '<div style="font-weight:600; color:#155724; margin-bottom:6px;">✅ 已成功匹配 ' + totalMatched + ' 个项目（资产负债表 ' + matched.balanceSheet.length + ' 项，利润表 ' + matched.incomeStatement.length + ' 项）</div>';
     html += '</div>';
   }
-  if (unmatched.balanceSheet.length > 0) {
-    html += '<div style="margin-top:6px;"><strong style="color:#1565c0;">资产负债表：</strong>';
-    html += unmatched.balanceSheet.map(n => '<span style="display:inline-block; margin:2px 4px; padding:2px 8px; background:#fff; border-radius:4px; color:#721c24;">' + n + '</span>').join('');
+
+  // 未匹配项目
+  if (totalUnmatched > 0) {
+    html += '<div style="margin-top:12px; padding:12px; background:#fff3cd; border-radius:6px; border:1px solid #ffc107; font-size:0.85em;">';
+    html += '<div style="font-weight:600; color:#856404; margin-bottom:6px;">⚠️ 以下 ' + totalUnmatched + ' 个项目在上一年报表中未对应上：</div>';
+    if (unmatched.incomeStatement.length > 0) {
+      html += '<div style="margin-top:6px;"><strong style="color:#1565c0;">利润表 (' + unmatched.incomeStatement.length + ' 项)：</strong>';
+      html += unmatched.incomeStatement.map(n => '<span style="display:inline-block; margin:2px 4px; padding:2px 8px; background:#fff; border-radius:4px; color:#721c24;">' + n + '</span>').join('');
+      html += '</div>';
+    }
+    if (unmatched.balanceSheet.length > 0) {
+      html += '<div style="margin-top:6px;"><strong style="color:#1565c0;">资产负债表 (' + unmatched.balanceSheet.length + ' 项)：</strong>';
+      html += unmatched.balanceSheet.map(n => '<span style="display:inline-block; margin:2px 4px; padding:2px 8px; background:#fff; border-radius:4px; color:#721c24;">' + n + '</span>').join('');
+      html += '</div>';
+    }
+    html += '<div style="margin-top:6px; color:#856404; font-size:0.85em;">💡 提示：可在"上年同期"列手动填写这些项目的数值。</div>';
     html += '</div>';
+  } else if (totalMatched > 0) {
+    html += '<div style="margin-top:12px; padding:12px; background:#d4edda; border-radius:6px; border:1px solid #28a745; font-size:0.85em; color:#155724;">🎉 所有国资报表项目均已成功匹配！</div>';
   }
-  html += '<div style="margin-top:6px; color:#856404; font-size:0.85em;">💡 提示：可手动在上一年报表中补充这些项目，或在"上年同期"列手动填写数值。</div>';
-  html += '</div>';
+
   box.innerHTML = html;
 }
 
@@ -950,74 +1064,27 @@ function buildStateReportData() {
   stateReport.prior = stateReport.prior || {};
   const hasPriorData = priorYearData && (Object.keys(priorYearData.balanceSheet).length > 0 || Object.keys(priorYearData.incomeStatement).length > 0);
   if (hasPriorData) {
-    const isMapping = {
-      'totalRevenue': 'totalRevenue', 'operatingCost': 'operatingCost',
-      'taxSurcharges': 'taxSurcharges', 'sellingExpenses': 'sellingExpenses',
-      'adminExpenses': 'adminExpenses', 'rdExpenses': 'rdExpenses',
-      'financeExpenses': 'financeExpenses', 'assetImpairment': 'assetImpairment',
-      'creditImpairment': 'creditImpairment', 'otherIncome': 'otherIncome',
-      'investmentIncome': 'investmentIncome', 'fairValueChange': 'fairValueChange',
-      'assetDisposalIncome': 'assetDisposalIncome', 'operatingProfit': 'operatingProfit',
-      'nonOperatingIncome': 'nonOperatingIncome', 'nonOperatingExpenses': 'nonOperatingExpenses',
-      'totalProfit': 'totalProfit', 'netProfit': 'netProfit'
-    };
-    const isReportNames = {
-      'totalRevenue': ['营业总收入', '营业收入'],
-      'operatingCost': ['营业成本', '主营业务成本'],
-      'taxSurcharges': ['税金及附加', '营业税金及附加'],
-      'sellingExpenses': ['销售费用', '营业费用'],
-      'adminExpenses': ['管理费用'],
-      'rdExpenses': ['研发费用', '研究费用'],
-      'financeExpenses': ['财务费用'],
-      'assetImpairment': ['资产减值损失'],
-      'creditImpairment': ['信用减值损失'],
-      'otherIncome': ['其他收益'],
-      'investmentIncome': ['投资收益'],
-      'fairValueChange': ['公允价值变动收益', '公允价值变动损益'],
-      'assetDisposalIncome': ['资产处置收益'],
-      'operatingProfit': ['营业利润'],
-      'nonOperatingIncome': ['营业外收入'],
-      'nonOperatingExpenses': ['营业外支出'],
-      'totalProfit': ['利润总额'],
-      'netProfit': ['净利润']
-    };
-    for (const [key, names] of Object.entries(isReportNames)) {
-      let val = null;
-      for (const n of names) {
-        val = getPriorYearAmount('incomeStatement', n);
-        if (val !== null) break;
-      }
+    // 使用统一的映射表提取上年同期数据（利润表）
+    for (const [key, names] of Object.entries(PRIOR_YEAR_IS_MAPPING)) {
+      const val = getPriorYearAmountFromNames('incomeStatement', names);
       if (val !== null) stateReport.prior[key] = val / 10000;
     }
+    // 计算营业外收入净额
     if (stateReport.prior.nonOperatingIncome !== undefined || stateReport.prior.nonOperatingExpenses !== undefined) {
       stateReport.prior.nonOperatingIncomeNet = (stateReport.prior.nonOperatingIncome || 0) - (stateReport.prior.nonOperatingExpenses || 0);
     }
+    // 计算带息负债总额（上年同期）
+    const bs = priorYearData.balanceSheet;
+    if (bs) {
+      const stBorrow = getPriorYearAmountFromNames('balanceSheet', PRIOR_YEAR_BS_MAPPING.shortTermBorrowings) || 0;
+      const ltBorrow = getPriorYearAmountFromNames('balanceSheet', PRIOR_YEAR_BS_MAPPING.longTermBorrowings) || 0;
+      const bonds = getPriorYearAmountFromNames('balanceSheet', PRIOR_YEAR_BS_MAPPING.bondsPayable) || 0;
+      stateReport.prior.bandLiabilitiesTotal = (stBorrow + ltBorrow + bonds) / 10000;
+    }
 
-    const bsReportNames = {
-      'totalAssets': ['资产总计', '资产合计'],
-      'currentAssets': ['流动资产合计', '流动资产'],
-      'cash': ['货币资金'],
-      'notesReceivable': ['应收票据'],
-      'accountsReceivable': ['应收账款'],
-      'inventory': ['存货'],
-      'rawMaterials': ['其中：原材料', '原材料'],
-      'finishedGoods': ['库存商品', '库存商品(产成品)'],
-      'contractAssets': ['合同资产'],
-      'totalLiabilities': ['负债合计', '负债总额'],
-      'currentLiabilities': ['流动负债合计', '流动负债'],
-      'notesPayable': ['应付票据'],
-      'accountsPayable': ['应付账款'],
-      'shortTermBorrowings': ['短期借款'],
-      'longTermBorrowings': ['长期借款'],
-      'totalEquity': ['所有者权益合计', '所有者权益（或股东权益）合计'],
-      'parentEquity': ['归属于母公司所有者权益合计']
-    };
-    for (const [key, names] of Object.entries(bsReportNames)) {
-      let val = null;
-      for (const n of names) {
-        val = getPriorYearAmount('balanceSheet', n);
-        if (val !== null) break;
-      }
+    // 使用统一的映射表提取上年同期数据（资产负债表）
+    for (const [key, names] of Object.entries(PRIOR_YEAR_BS_MAPPING)) {
+      const val = getPriorYearAmountFromNames('balanceSheet', names);
       if (val !== null) stateReport.prior[key] = val / 10000;
     }
   }
@@ -1652,18 +1719,25 @@ function importPriorYearFile(event, type) {
           const row = json[i];
           for (let j = 0; j < row.length; j++) {
             const cell = String(row[j] || '').trim();
-            // 负债+权益项目列
-            if (cell.includes('负债') && cell.includes('权益')) colIndex.liabItem = j;
-            // 负债+权益期末余额列（必须在负债列之后）
-            if (colIndex.liabItem >= 0 && j > colIndex.liabItem && (cell.includes('期末余额') || cell.includes('期末数'))) colIndex.liabBal = j;
-            // 资产项目列（放宽匹配）
+            // 资产项目列（第一个"项目"列）
             if (colIndex.item < 0 && (cell.includes('项目') || cell.includes('科目名称') || cell.includes('科目'))) colIndex.item = j;
-            // 资产期末余额列（只取第一个，防止被负债侧覆盖）
+            // 资产期末余额列（第一个"期末余额"列）
             if (colIndex.balance < 0 && (cell.includes('期末余额') || cell.includes('期末数'))) colIndex.balance = j;
             // 期初余额
             if (colIndex.prior < 0 && (cell.includes('期初余额') || cell.includes('期初数'))) colIndex.prior = j;
             // 本期金额（利润表）
             if (colIndex.current < 0 && (cell.includes('本期金额') || cell.includes('本年累计') || cell.includes('本期数'))) colIndex.current = j;
+            // 负债+权益项目列（优先通过"负债+权益"关键词识别，若无则取第二个"项目"列）
+            if (colIndex.liabItem < 0 && colIndex.item >= 0 && j > colIndex.item) {
+              if ((cell.includes('负债') && cell.includes('权益')) || 
+                  ((cell === '项目' || cell.includes('项目')) && colIndex.balance >= 0 && j > colIndex.balance)) {
+                colIndex.liabItem = j;
+              }
+            }
+            // 负债+权益期末余额列（负债项目列之后的第一个"期末余额"列）
+            if (colIndex.liabItem >= 0 && j > colIndex.liabItem && (cell.includes('期末余额') || cell.includes('期末数')) && colIndex.liabBal < 0) {
+              colIndex.liabBal = j;
+            }
           }
           // 表头判定：找到项目列 + (余额列或金额列)
           if (colIndex.item >= 0 && (colIndex.balance >= 0 || colIndex.current >= 0)) {
@@ -1703,11 +1777,10 @@ function importPriorYearFile(event, type) {
               const row = json[i];
               const item = String(row[colIndex.item] || '').trim();
               if (!item) continue;
-              if (item.includes('编制单位') || item.includes('日期') || item.includes('负债')) continue;
+              if (item.includes('编制单位') || item.includes('日期') || item.includes('负债和所有者权益')) continue;
               const rawVal = String(row[colIndex.balance] || '').replace(/,/g, '').trim();
-              const amt = rawVal ? parseFloat(rawVal) : 0;
-              if (amt !== 0) {
-                priorYearData.balanceSheet[item] = amt;
+              if (rawVal !== '' && !isNaN(parseFloat(rawVal))) {
+                priorYearData.balanceSheet[item] = parseFloat(rawVal);
                 bsCount++;
               }
             }
@@ -1718,11 +1791,10 @@ function importPriorYearFile(event, type) {
               const row = json[i];
               const item = String(row[colIndex.liabItem] || '').trim();
               if (!item) continue;
-              if (item.includes('编制单位') || item.includes('日期') || item.includes('资产')) continue;
+              if (item.includes('编制单位') || item.includes('日期')) continue;
               const rawVal = String(row[colIndex.liabBal] || '').replace(/,/g, '').trim();
-              const amt = rawVal ? parseFloat(rawVal) : 0;
-              if (amt !== 0) {
-                priorYearData.balanceSheet[item] = amt;
+              if (rawVal !== '' && !isNaN(parseFloat(rawVal))) {
+                priorYearData.balanceSheet[item] = parseFloat(rawVal);
                 bsCount++;
               }
             }
@@ -1742,9 +1814,8 @@ function importPriorYearFile(event, type) {
               if (!item) continue;
               if (item.includes('编制单位') || item.includes('日期')) continue;
               const rawVal = String(row[colIndex.current] || '').replace(/,/g, '').trim();
-              const amt = rawVal ? parseFloat(rawVal) : 0;
-              if (amt !== 0) {
-                priorYearData.incomeStatement[item] = amt;
+              if (rawVal !== '' && !isNaN(parseFloat(rawVal))) {
+                priorYearData.incomeStatement[item] = parseFloat(rawVal);
                 isCount++;
               }
             }
@@ -1791,9 +1862,50 @@ function refreshPriorYearOverallStatus() {
   }
   const bsCount = Object.keys(priorYearData.balanceSheet).length;
   const isCount = Object.keys(priorYearData.incomeStatement).length;
-  if (bsCount > 0 || isCount > 0) {
-    statusDiv.innerHTML = '<div style="padding:10px 14px; background:#d4edda; border:1px solid #c3e6cb; border-radius:8px; color:#155724; font-size:0.9em;">✅ 已加载上年同期数据：资产负债表 ' + bsCount + ' 项、利润表 ' + isCount + ' 项</div>';
+
+  // 统计与国资报表映射的匹配情况
+  let bsMatched = 0;
+  let isMatched = 0;
+  const matchedBSItems = [];
+  const matchedISItems = [];
+
+  for (const [key, names] of Object.entries(PRIOR_YEAR_BS_MAPPING)) {
+    const val = getPriorYearAmountFromNames('balanceSheet', names);
+    if (val !== null) {
+      bsMatched++;
+      const displayName = names.find(n => priorYearData.balanceSheet[n] !== undefined) || names[0];
+      matchedBSItems.push(displayName + '=' + formatNum(val / 10000) + '万');
+    }
   }
+  for (const [key, names] of Object.entries(PRIOR_YEAR_IS_MAPPING)) {
+    const val = getPriorYearAmountFromNames('incomeStatement', names);
+    if (val !== null) {
+      isMatched++;
+      const displayName = names.find(n => priorYearData.incomeStatement[n] !== undefined) || names[0];
+      matchedISItems.push(displayName + '=' + formatNum(val / 10000) + '万');
+    }
+  }
+
+  let html = '<div style="padding:10px 14px; background:#d4edda; border:1px solid #c3e6cb; border-radius:8px; color:#155724; font-size:0.9em;">';
+  html += '<div style="font-weight:600;">✅ 已加载上年同期数据</div>';
+  html += '<div style="margin-top:4px; font-size:0.85em;">资产负债表：导入 ' + bsCount + ' 项，匹配 ' + bsMatched + ' 项 | 利润表：导入 ' + isCount + ' 项，匹配 ' + isMatched + ' 项</div>';
+
+  // 显示已匹配的关键项目
+  const keyBSItems = ['资产总计', '流动资产合计', '货币资金', '应收账款', '存货', '负债合计', '流动负债合计', '短期借款', '所有者权益合计'];
+  const keyISItems = ['营业总收入', '营业成本', '税金及附加', '销售费用', '管理费用', '财务费用', '营业利润', '利润总额', '净利润'];
+
+  const matchedKeyBS = matchedBSItems.filter(s => keyBSItems.some(k => s.startsWith(k))).slice(0, 6);
+  const matchedKeyIS = matchedISItems.filter(s => keyISItems.some(k => s.startsWith(k))).slice(0, 6);
+
+  if (matchedKeyBS.length > 0 || matchedKeyIS.length > 0) {
+    html += '<div style="margin-top:6px; font-size:0.8em; color:#2d3748;">';
+    if (matchedKeyBS.length > 0) html += '<div><strong style="color:#1565c0;">资产负债表关键项：</strong>' + matchedKeyBS.join('，') + '</div>';
+    if (matchedKeyIS.length > 0) html += '<div style="margin-top:2px;"><strong style="color:#1565c0;">利润表关键项：</strong>' + matchedKeyIS.join('，') + '</div>';
+    html += '</div>';
+  }
+
+  html += '</div>';
+  statusDiv.innerHTML = html;
 }
 
 // 根据项目名称获取上年同期金额
