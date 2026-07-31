@@ -1,0 +1,3755 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>财务报表自动生成工具</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  min-height: 100vh;
+  padding: 20px;
+  color: #333;
+}
+.container { max-width: 1400px; margin: 0 auto; }
+.header {
+  text-align: center;
+  color: white;
+  margin-bottom: 30px;
+  padding: 24px;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(102,126,234,0.25);
+}
+.header h1 { font-size: 2em; margin-bottom: 8px; }
+.header p { opacity: 0.9; font-size: 0.95em; }
+.card {
+  background: white;
+  border-radius: 16px;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.15);
+  padding: 30px;
+  margin-bottom: 24px;
+}
+.card h2 {
+  font-size: 1.3em;
+  color: #2d3748;
+  margin-bottom: 20px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid #edf2f7;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.card h2 .icon { font-size: 1.2em; }
+.upload-area {
+  border: 3px dashed #cbd5e0;
+  border-radius: 12px;
+  padding: 50px 30px;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  background: #f7fafc;
+}
+.upload-area:hover, .upload-area.dragover {
+  border-color: #667eea;
+  background: #ebf4ff;
+  transform: scale(1.01);
+}
+.upload-area .upload-icon {
+  font-size: 48px;
+  margin-bottom: 16px;
+}
+.upload-area p { color: #4a5568; margin: 6px 0; }
+.upload-area .hint { font-size: 0.85em; color: #a0aec0; }
+.upload-area input[type="file"] { display: none; }
+.btn {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  border: none;
+  padding: 12px 28px;
+  border-radius: 8px;
+  font-size: 0.95em;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  font-weight: 600;
+}
+.btn:hover { transform: translateY(-2px); box-shadow: 0 8px 25px rgba(102,126,234,0.4); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+.btn.secondary {
+  background: white;
+  color: #667eea;
+  border: 2px solid #667eea;
+}
+.btn.danger {
+  background: #e53e3e;
+}
+.btn-group { display: flex; gap: 12px; justify-content: center; margin-top: 20px; }
+
+.steps { display: flex; justify-content: space-between; margin-bottom: 30px; }
+.step {
+  flex: 1;
+  text-align: center;
+  padding: 12px;
+  position: relative;
+}
+.step .step-num {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #e2e8f0;
+  color: #718096;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  margin-bottom: 8px;
+  transition: all 0.3s;
+}
+.step.active .step-num {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  transform: scale(1.1);
+}
+.step.done .step-num { background: #48bb78; color: white; }
+.step-label { font-size: 0.85em; color: #718096; }
+.step.active .step-label { color: #2d3748; font-weight: 600; }
+
+.data-preview {
+  max-height: 300px;
+  overflow: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  margin-top: 16px;
+}
+.data-preview table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85em;
+}
+.data-preview th, .data-preview td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid #edf2f7;
+  white-space: nowrap;
+}
+.data-preview th {
+  background: #f7fafc;
+  font-weight: 600;
+  color: #4a5568;
+  position: sticky;
+  top: 0;
+}
+.data-preview tr:hover { background: #f7fafc; }
+.data-preview .num { text-align: right; font-family: monospace; }
+
+.config-area {
+  background: #f7fafc;
+  border-radius: 12px;
+  padding: 24px;
+  margin-top: 20px;
+}
+.config-row {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 12px;
+  margin-bottom: 12px;
+  align-items: center;
+}
+.config-row label { font-weight: 600; color: #4a5568; }
+.config-row select, .config-row input {
+  padding: 8px 12px;
+  border: 2px solid #e2e8f0;
+  border-radius: 6px;
+  font-size: 0.9em;
+  width: 100%;
+}
+.config-row select:focus, .config-row input:focus { outline: none; border-color: #667eea; }
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 20px;
+  border-bottom: 2px solid #e2e8f0;
+}
+.tab {
+  padding: 12px 24px;
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  font-size: 0.95em;
+  color: #718096;
+  border-bottom: 3px solid transparent;
+  transition: all 0.3s;
+  font-weight: 500;
+}
+.tab:hover { color: #4a5568; }
+.tab.active {
+  color: #667eea;
+  border-bottom-color: #667eea;
+  font-weight: 700;
+}
+.tab-content { display: none; }
+.tab-content.active { display: block; }
+
+.financial-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9em;
+}
+.financial-table th, .financial-table td {
+  padding: 10px 14px;
+  border: 1px solid #e2e8f0;
+  text-align: left;
+}
+.financial-table th {
+  background: #edf2f7;
+  font-weight: 600;
+  color: #2d3748;
+  text-align: center;
+}
+.financial-table td.num { text-align: right; font-family: 'Courier New', monospace; }
+.financial-table .group-header {
+  background: linear-gradient(135deg, #667eea20, #764ba220);
+  font-weight: 700;
+  color: #2d3748;
+}
+.financial-table .subtotal {
+  background: #f7fafc;
+  font-weight: 700;
+  color: #2d3748;
+}
+.financial-table .total {
+  background: linear-gradient(135deg, #667eea, #764ba2);
+  color: white !important;
+  font-weight: 700;
+}
+.financial-table .total td { color: white; }
+.financial-table .item-name { padding-left: 28px; color: #4a5568; }
+.financial-table .grand-total {
+  background: #2d3748;
+  color: white;
+  font-weight: 700;
+}
+.financial-table .grand-total td { color: white; }
+.section-title {
+  background: #4a5568;
+  color: white;
+  font-weight: 700;
+  text-align: center;
+  padding: 10px;
+}
+
+.balance-check {
+  margin-top: 16px;
+  padding: 14px 20px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.balance-check.ok { background: #c6f6d5; color: #22543d; }
+.balance-check.warn { background: #feebc8; color: #7b341e; }
+.balance-check.error { background: #fed7d7; color: #742a2a; }
+
+.error-msg {
+  background: #fed7d7;
+  color: #742a2a;
+  padding: 12px 16px;
+  border-radius: 8px;
+  margin: 12px 0;
+  border-left: 4px solid #e53e3e;
+}
+.success-msg {
+  background: #c6f6d5;
+  color: #22543d;
+  padding: 12px 16px;
+  border-radius: 8px;
+  margin: 12px 0;
+  border-left: 4px solid #48bb78;
+}
+.info-msg {
+  background: #bee3f8;
+  color: #2a4365;
+  padding: 12px 16px;
+  border-radius: 8px;
+  margin: 12px 0;
+  border-left: 4px solid #4299e1;
+}
+
+.column-mapping {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+.mapping-item {
+  background: white;
+  padding: 14px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+}
+.mapping-item label {
+  display: block;
+  font-size: 0.85em;
+  color: #4a5568;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.mapping-item select {
+  width: 100%;
+  padding: 6px 10px;
+  border: 2px solid #e2e8f0;
+  border-radius: 6px;
+  font-size: 0.85em;
+}
+
+.templates {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+.template-card {
+  background: #f7fafc;
+  border: 2px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 18px;
+  cursor: pointer;
+  transition: all 0.3s;
+}
+.template-card:hover {
+  border-color: #667eea;
+  background: #ebf4ff;
+  transform: translateY(-3px);
+}
+.template-card.selected {
+  border-color: #667eea;
+  background: #ebf4ff;
+  box-shadow: 0 4px 12px rgba(102,126,234,0.2);
+}
+.template-card h4 { color: #2d3748; margin-bottom: 6px; }
+.template-card p { font-size: 0.82em; color: #718096; }
+
+.export-buttons {
+  display: flex;
+  gap: 12px;
+  margin-top: 20px;
+  flex-wrap: wrap;
+}
+
+.loading {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 3px solid #e2e8f0;
+  border-top-color: #667eea;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  margin-left: 8px;
+  vertical-align: middle;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.summary-bar {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+.summary-item {
+  flex: 1;
+  min-width: 200px;
+  background: linear-gradient(135deg, #667eea, #764ba2);
+  color: white;
+  padding: 16px 20px;
+  border-radius: 12px;
+}
+.summary-item .label { font-size: 0.82em; opacity: 0.9; margin-bottom: 4px; }
+.summary-item .value { font-size: 1.3em; font-weight: 700; }
+
+@media (max-width: 768px) {
+  .steps { flex-direction: column; gap: 8px; }
+  .config-row { grid-template-columns: 1fr; }
+  .summary-bar { flex-direction: column; }
+}
+
+/* ============== 左侧导航布局 ============== */
+.app-layout {
+  display: flex;
+  min-height: 100vh;
+  background: linear-gradient(135deg, #f5f7fa 0%, #e8ecf3 100%);
+}
+.sidebar {
+  width: 320px;
+  background: linear-gradient(180deg, #2d3748 0%, #1a202c 100%);
+  color: white;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 4px 0 12px rgba(0,0,0,0.08);
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+.sidebar-header {
+  padding: 28px 22px;
+  border-bottom: 1px solid rgba(255,255,255,0.1);
+}
+.sidebar-header h2 { margin: 0 0 6px; font-size: 1.4em; }
+.sidebar-header p { margin: 0; font-size: 0.9em; color: #a0aec0; }
+.sidebar-nav { flex: 1; padding: 16px 10px; display: flex; flex-direction: column; gap: 6px; }
+.nav-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 18px 18px;
+  background: transparent;
+  border: none;
+  border-radius: 10px;
+  color: #cbd5e0;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.2s;
+  font-family: inherit;
+}
+.nav-item:hover { background: rgba(255,255,255,0.05); color: white; }
+.nav-item.active {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  box-shadow: 0 4px 12px rgba(102,126,234,0.4);
+}
+.nav-icon { font-size: 2em; line-height: 1; flex-shrink: 0; }
+.nav-text { display: flex; flex-direction: column; gap: 4px; }
+.nav-title { font-size: 1.15em; font-weight: 600; }
+.nav-desc { font-size: 0.88em; opacity: 0.8; line-height: 1.4; }
+.sidebar-footer { padding: 18px 22px; border-top: 1px solid rgba(255,255,255,0.1); font-size: 0.85em; }
+.main-content { flex: 1; padding: 24px 32px; overflow-x: auto; }
+@media (max-width: 900px) {
+  .app-layout { flex-direction: column; }
+  .sidebar { width: 100%; height: auto; position: relative; }
+  .sidebar-nav { flex-direction: row; overflow-x: auto; }
+  .nav-item { min-width: 200px; }
+  .main-content { padding: 16px; }
+}
+</style>
+</head>
+<body>
+<div class="app-layout">
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <h2>📊 财务报表工具</h2>
+      <p>多功能财务报表系统</p>
+    </div>
+    <nav class="sidebar-nav">
+      <button class="nav-item active" data-module="auto" onclick="switchModule('auto')">
+        <span class="nav-icon">📑</span>
+        <div class="nav-text">
+          <div class="nav-title">自动生成报表</div>
+          <div class="nav-desc">上传科目余额表生成资产负债表和利润表</div>
+        </div>
+      </button>
+      <button class="nav-item" data-module="state" onclick="switchModule('state')">
+        <span class="nav-icon">🏛️</span>
+        <div class="nav-text">
+          <div class="nav-title">国资报表</div>
+          <div class="nav-desc">基于已生成报表，输出国资监管报表</div>
+        </div>
+      </button>
+      <button class="nav-item" data-module="finance" onclick="switchModule('finance')">
+        <span class="nav-icon">💰</span>
+        <div class="nav-text">
+          <div class="nav-title">财政报表</div>
+          <div class="nav-desc">财政部门通用报表（待完善）</div>
+        </div>
+      </button>
+    </nav>
+    <div class="sidebar-footer">
+      <p style="font-size:0.75em; color:#a0aec0; text-align:center; margin:0;">💡 提示：先在"自动生成报表"中完成报表生成，再使用其他功能</p>
+    </div>
+  </aside>
+
+  <main class="main-content">
+  <div class="container">
+  <div class="header">
+    <h1 id="moduleTitle">📊 财务报表自动生成工具</h1>
+    <p id="moduleSubtitle">上传科目余额表，自动生成资产负债表和利润表</p>
+  </div>
+
+  <div class="card" id="moduleAuto">
+  <div class="card" id="step1">
+    <h2><span class="icon">📥</span> 第一步：上传科目余额表</h2>
+    <div class="steps">
+      <div class="step active" id="step-ind-1"><div class="step-num">1</div><div class="step-label">上传数据</div></div>
+      <div class="step" id="step-ind-2"><div class="step-num">2</div><div class="step-label">确认映射</div></div>
+      <div class="step" id="step-ind-3"><div class="step-num">3</div><div class="step-label">生成报表</div></div>
+    </div>
+    <div class="upload-area" id="uploadArea">
+      <div class="upload-icon">📂</div>
+      <p><strong>点击选择</strong> 或 <strong>拖拽</strong> Excel文件到此处</p>
+      <p class="hint">支持 .xlsx / .xls / .csv 格式</p>
+      <input type="file" id="fileInput" accept=".xlsx,.xls,.csv">
+    </div>
+    <div id="fileInfo" style="display:none; margin-top:16px;"></div>
+  </div>
+
+  <div class="card" id="step2" style="display:none;">
+    <h2><span class="icon">⚙️</span> 第二步：确认数据结构与调整项</h2>
+    <div id="dataInfo"></div>
+    
+    <h3 style="margin:20px 0 10px; color:#4a5568;">📋 数据预览（前10行）</h3>
+    <div class="data-preview" id="dataPreview"></div>
+    
+    <h3 style="margin:20px 0 10px; color:#4a5568;">🔧 列映射配置</h3>
+    <p style="color:#718096; font-size:0.9em; margin-bottom:10px;">请将系统识别的列与实际科目余额表的列对应起来</p>
+    <div class="column-mapping" id="columnMapping"></div>
+    
+    <div id="adjustmentSection" style="margin-top:24px; padding:20px; background:#f7fafc; border-radius:12px;">
+      <h3 style="margin:0 0 16px; color:#2d3748;">📝 调整项输入</h3>
+      <div id="badDebtDetection" style="display:none; margin-bottom:16px; padding:12px 16px; background:#fff3cd; border:1px solid #ffeaa7; border-radius:8px;">
+        <p style="margin:0; color:#856404; font-size:0.9em;">⚠️ 检测到科目余额表中有 <strong>坏账准备(1231)</strong>，期末贷方余额：<strong id="detectedBadDebt">0</strong></p>
+        <p style="margin:4px 0 0; color:#856404; font-size:0.8em;">该科目不会自动冲减，请在下方分别输入分配到应收账款和其他应收款的坏账准备金额</p>
+      </div>
+      <p style="color:#718096; font-size:0.85em; margin-bottom:16px;">以下调整项将从报表相应科目中扣除，请输入期末坏账准备余额：</p>
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:16px;">
+        <div style="background:white; padding:16px; border-radius:8px; border:1px solid #e2e8f0;">
+          <label style="display:block; font-weight:600; color:#4a5568; margin-bottom:8px;">应收账款坏账准备</label>
+          <input type="text" id="arProvision" placeholder="输入金额，如：5000" style="width:100%; padding:10px; border:2px solid #e2e8f0; border-radius:6px; font-size:1em;" onchange="updateProvisions()">
+          <p style="color:#a0aec0; font-size:0.8em; margin-top:6px;">将冲减应收账款期末余额</p>
+        </div>
+        <div style="background:white; padding:16px; border-radius:8px; border:1px solid #e2e8f0;">
+          <label style="display:block; font-weight:600; color:#4a5568; margin-bottom:8px;">其他应收款坏账准备</label>
+          <input type="text" id="otherReceivablesProvision" placeholder="输入金额，如：2000" style="width:100%; padding:10px; border:2px solid #e2e8f0; border-radius:6px; font-size:1em;" onchange="updateProvisions()">
+          <p style="color:#a0aec0; font-size:0.8em; margin-top:6px;">将冲减其他应收款期末余额</p>
+        </div>
+      </div>
+      <div id="provisionSumCheck" style="display:none; margin-top:12px; padding:8px 12px; border-radius:6px; font-size:0.85em;"></div>
+
+      <div style="margin-top:20px; padding:16px; background:white; border-radius:8px; border:1px solid #e2e8f0;">
+        <label style="display:block; font-weight:600; color:#4a5568; margin-bottom:8px;">短期借款拆分（转至其他非流动负债）</label>
+        <input type="text" id="shortTermSplit" placeholder="输入从短期借款拆分至其他非流动负债的金额" style="width:100%; padding:10px; border:2px solid #e2e8f0; border-radius:6px; font-size:1em;" onchange="updateProvisions()">
+        <p style="color:#a0aec0; font-size:0.8em; margin-top:6px;">部分短期借款需重分类至其他非流动负债，请输入拆分金额</p>
+      </div>
+      
+      <!-- 历史记录开关 -->
+      <div style="margin-top:20px; padding:14px 16px; background:#ebf8ff; border-radius:8px; border:1px solid #bee3f8; display:flex; align-items:center; justify-content:space-between;">
+        <div>
+          <label style="font-weight:600; color:#2c5282; display:block; margin-bottom:4px;">💾 保留历史输入记录</label>
+          <p style="color:#2c5282; font-size:0.8em; margin:0;">勾选后，以上三个输入框的内容将保存在本机，下次打开自动填入</p>
+        </div>
+        <div style="display:flex; gap:12px; align-items:center;">
+          <label style="display:flex; align-items:center; gap:6px; cursor:pointer; user-select:none;">
+            <input type="checkbox" id="rememberProvisions" onchange="toggleRememberProvisions()" style="width:18px; height:18px; cursor:pointer;">
+            <span style="color:#2c5282; font-weight:600;">记住输入</span>
+          </label>
+          <button type="button" class="btn secondary" style="padding:6px 12px; font-size:0.85em;" onclick="clearSavedProvisions()">🗑️ 清除</button>
+        </div>
+      </div>
+      <div id="rememberStatus" style="margin-top:8px; font-size:0.8em; color:#4a5568;"></div>
+    </div>
+    
+    <div class="btn-group">
+      <button class="btn secondary" onclick="resetToStep(1)">⬅️ 重新上传</button>
+      <button class="btn" onclick="processData()">➡️ 确认并生成报表</button>
+    </div>
+  </div>
+
+  <div class="card" id="step3" style="display:none;">
+    <h2><span class="icon">📑</span> 第三步：查看生成的财务报表</h2>
+    <div class="tabs">
+      <button class="tab active" onclick="switchTab('balanceSheet')">资产负债表</button>
+      <button class="tab" onclick="switchTab('incomeStatement')">利润表</button>
+      <button class="tab" onclick="switchTab('reconciliation')">📊 差异检查</button>
+      <button class="tab" onclick="switchTab('unmappedAccounts')">🔧 未识别科目</button>
+    </div>
+    <div class="tab-content active" id="balanceSheet">
+      <div id="balanceSheetContent"></div>
+    </div>
+    <div class="tab-content" id="incomeStatement">
+      <div id="incomeStatementContent"></div>
+    </div>
+    <div class="tab-content" id="reconciliation">
+      <div id="reconciliationContent"></div>
+    </div>
+    <div class="tab-content" id="unmappedAccounts">
+      <div id="unmappedAccountsContent"></div>
+    </div>
+    <div class="export-buttons">
+      <button class="btn" onclick="showBalanceAdjust()">⚖️ 调整报表差额</button>
+      <button class="btn" onclick="exportToExcel('balanceSheet')">📊 导出资产负债表 (Excel)</button>
+      <button class="btn" onclick="exportToExcel('incomeStatement')">📈 导出利润表 (Excel)</button>
+      <button class="btn" onclick="exportAllToExcel()">📁 一键导出全部报表</button>
+      <button class="btn secondary" onclick="resetToStep(1)">🔄 重新开始</button>
+    </div>
+  </div>
+
+  <div class="card" id="templateCard" style="display:none;">
+    <h2><span class="icon">📐</span> 支持的科目余额表格式</h2>
+    <p style="color:#718096; margin-bottom:16px;">本工具支持主流财务软件导出的科目余额表。以下是典型格式参考：</p>
+    <div class="templates">
+      <div class="template-card" data-type="standard">
+        <h4>📋 标准格式</h4>
+        <p>包含：科目编码、科目名称、期初余额、借方发生额、贷方发生额、期末余额</p>
+      </div>
+      <div class="template-card" data-type="simple">
+        <h4>📝 简化格式</h4>
+        <p>包含：科目编码、科目名称、借方金额、贷方金额</p>
+      </div>
+      <div class="template-card" data-type="new">
+        <h4>🆕 新会计制度</h4>
+        <p>包含：科目编码、科目名称、期初余额、本期借方、本期贷方、期末余额、余额方向</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 报表调整与平衡校验 -->
+  <div class="card" id="balanceAdjustCard" style="display:none;">
+    <h2><span class="icon">⚖️</span> 报表差额调整</h2>
+    <p style="color:#718096; margin-bottom:16px;">当资产负债表不平衡时，可在此将差额调整到指定科目中，然后重新校验平衡状态。</p>
+    <div id="balanceAdjustStatus" style="margin-bottom:16px;"></div>
+    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:16px;">
+      <div style="background:#f7fafc; padding:16px; border-radius:8px;">
+        <label style="display:block; font-weight:600; color:#4a5568; margin-bottom:8px;">目标报表</label>
+        <select id="adjustReport" style="width:100%; padding:10px; border:2px solid #e2e8f0; border-radius:6px; font-size:1em;">
+          <option value="balanceSheet">资产负债表</option>
+          <option value="incomeStatement">利润表</option>
+        </select>
+      </div>
+      <div style="background:#f7fafc; padding:16px; border-radius:8px;">
+        <label style="display:block; font-weight:600; color:#4a5568; margin-bottom:8px;">目标科目（行项）</label>
+        <select id="adjustItem" style="width:100%; padding:10px; border:2px solid #e2e8f0; border-radius:6px; font-size:1em;"></select>
+      </div>
+    </div>
+    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:16px; margin-top:16px;">
+      <div style="background:white; padding:16px; border-radius:8px; border:1px solid #e2e8f0;">
+        <label style="display:block; font-weight:600; color:#4a5568; margin-bottom:8px;">调整金额（期末余额调整）</label>
+        <input type="text" id="adjustAmount" placeholder="例如：1234.56 或 -1234.56" style="width:100%; padding:10px; border:2px solid #e2e8f0; border-radius:6px; font-size:1em;">
+        <p style="color:#a0aec0; font-size:0.8em; margin-top:6px;">正值=增加该项，负值=减少该项</p>
+      </div>
+      <div style="background:white; padding:16px; border-radius:8px; border:1px solid #e2e8f0;">
+        <label style="display:block; font-weight:600; color:#4a5568; margin-bottom:8px;">调整说明</label>
+        <input type="text" id="adjustNote" placeholder="可选，例如：补登未识别科目" style="width:100%; padding:10px; border:2px solid #e2e8f0; border-radius:6px; font-size:1em;">
+      </div>
+    </div>
+    <div class="btn-group" style="margin-top:20px;">
+      <button class="btn" onclick="applyAdjustment()">✅ 应用调整</button>
+      <button class="btn secondary" onclick="autoFillDifference()">🔧 自动填入差额</button>
+      <button class="btn secondary" onclick="clearAdjustments()">🗑️ 清空所有调整</button>
+    </div>
+    <div id="adjustmentLog" style="margin-top:20px;"></div>
+  </div>
+  </div><!-- /moduleAuto -->
+
+  <!-- 国资报表模块 -->
+  <div class="card" id="moduleState" style="display:none;">
+    <h2><span class="icon">🏛️</span> 国资监管报表</h2>
+    <p style="color:#718096; margin-bottom:16px;">本模块基于"自动生成报表"中已生成的报表数据，按照国资监管报表格式输出。单位：万元。请按以下三步操作：</p>
+    <div id="stateReportCheck"></div>
+
+    <!-- 步骤指示器 -->
+    <div style="display:flex; gap:8px; margin:20px 0;">
+      <div id="step1Indicator" style="flex:1; padding:12px; background:white; border-radius:6px; text-align:center; border:2px solid #667eea;">
+        <div style="font-size:1.4em; color:#667eea; font-weight:bold;">①</div>
+        <div style="font-weight:600; color:#2d3748; margin-top:4px;">导入上年同期</div>
+        <div style="font-size:0.75em; color:#718096; margin-top:2px;">资产负债表/利润表</div>
+      </div>
+      <div id="step2Indicator" style="flex:1; padding:12px; background:white; border-radius:6px; text-align:center; border:2px solid #cbd5e0; opacity:0.6;">
+        <div style="font-size:1.4em; color:#a0aec0; font-weight:bold;">②</div>
+        <div style="font-weight:600; color:#2d3748; margin-top:4px;">生成本年累计</div>
+        <div style="font-size:0.75em; color:#718096; margin-top:2px;">从财务报表自动填入</div>
+      </div>
+      <div id="step3Indicator" style="flex:1; padding:12px; background:white; border-radius:6px; text-align:center; border:2px solid #cbd5e0; opacity:0.6;">
+        <div style="font-size:1.4em; color:#a0aec0; font-weight:bold;">③</div>
+        <div style="font-weight:600; color:#2d3748; margin-top:4px;">录入上月数据</div>
+        <div style="font-size:0.75em; color:#718096; margin-top:2px;">计算本月数</div>
+      </div>
+    </div>
+
+    <!-- 步骤1：导入上年同期数据 -->
+    <div id="step1Box" style="margin-top:16px; padding:20px; background:#e3f2fd; border-radius:8px; border:1px solid #2196f3;">
+      <div style="display:flex; align-items:center; margin-bottom:12px;">
+        <div style="background:#2196f3; color:white; width:32px; height:32px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:bold; margin-right:12px;">①</div>
+        <div>
+          <div style="font-weight:600; color:#1565c0; font-size:1.05em;">导入上年同期数据（资产负债表 / 利润表）</div>
+          <div style="color:#1565c0; font-size:0.8em; margin-top:2px;">导入后系统将自动填入"上年同期"列，并检查哪些项目未对应上</div>
+        </div>
+      </div>
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px;">
+        <div style="background:white; padding:12px; border-radius:6px; border:1px solid #e2e8f0;">
+          <label style="display:block; font-weight:600; color:#2d3748; margin-bottom:6px; font-size:0.9em;">📋 上年资产负债表</label>
+          <input type="file" id="priorBSFile" accept=".xlsx,.xls,.csv" style="font-size:0.85em; width:100%;" onchange="importPriorYearFile(event, 'balanceSheet')">
+          <div id="priorBSStatus" style="margin-top:6px; font-size:0.8em;"></div>
+        </div>
+        <div style="background:white; padding:12px; border-radius:6px; border:1px solid #e2e8f0;">
+          <label style="display:block; font-weight:600; color:#2d3748; margin-bottom:6px; font-size:0.9em;">💵 上年利润表</label>
+          <input type="file" id="priorISFile" accept=".xlsx,.xls,.csv" style="font-size:0.85em; width:100%;" onchange="importPriorYearFile(event, 'incomeStatement')">
+          <div id="priorISStatus" style="margin-top:6px; font-size:0.8em;"></div>
+        </div>
+      </div>
+      <div id="priorYearStatus" style="margin-top:10px;"></div>
+      <div id="unmatchedBox" style="margin-top:10px;"></div>
+      <div style="margin-top:12px; text-align:right;">
+        <button class="btn" onclick="goToStep(2)">下一步：生成本年累计 →</button>
+      </div>
+    </div>
+
+    <!-- 步骤2：生成本年累计 -->
+    <div id="step2Box" style="display:none; margin-top:16px; padding:20px; background:#e8f5e9; border-radius:8px; border:1px solid #4caf50;">
+      <div style="display:flex; align-items:center; margin-bottom:12px;">
+        <div style="background:#4caf50; color:white; width:32px; height:32px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:bold; margin-right:12px;">②</div>
+        <div>
+          <div style="font-weight:600; color:#2e7d32; font-size:1.05em;">根据已生成的财务报表填入"本年累计"（单位：万元）</div>
+          <div style="color:#2e7d32; font-size:0.8em; margin-top:2px;">系统自动从财务报表提取数据，第24-37项需手动输入</div>
+        </div>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="btn" onclick="autoFillCurrentPeriod()">🔄 提取本年累计数据</button>
+        <button class="btn secondary" onclick="goToStep(1)">← 上一步</button>
+        <button class="btn secondary" onclick="goToStep(3)">下一步：录入上月数据 →</button>
+      </div>
+      <div id="autoFillStatus" style="margin-top:10px;"></div>
+    </div>
+
+    <!-- 步骤3：手动录入上月填报数（竖向排列+键盘导航） -->
+    <div id="step3Box" style="display:none; margin-top:16px; padding:20px; background:#fef3cd; border-radius:8px; border:1px solid #ffc107;">
+      <div style="display:flex; align-items:center; margin-bottom:12px;">
+        <div style="background:#ffc107; color:white; width:32px; height:32px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:bold; margin-right:12px;">③</div>
+        <div>
+          <div style="font-weight:600; color:#856404; font-size:1.05em;">手动录入上月填报数（竖向排列，可按 ↓ 键快速切换）</div>
+          <div style="color:#856404; font-size:0.8em; margin-top:2px;">单位：万元。本月数 = 本年累计 - 上月填报数</div>
+        </div>
+      </div>
+      <div id="verticalLastMonthInputs" style="max-height:500px; overflow-y:auto; background:white; border-radius:6px; padding:12px;"></div>
+      <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="btn secondary" onclick="goToStep(2)">← 上一步</button>
+        <button class="btn" onclick="recalcAndRender()">🔄 重算并更新报表</button>
+        <button class="btn secondary" onclick="clearLastMonthValues()">🗑️ 清空上月数据</button>
+        <button class="btn secondary" onclick="showHistoryPanel()">📚 历史记录</button>
+        <button class="btn" onclick="exportStateReport()">📥 导出Excel</button>
+      </div>
+    </div>
+
+    <!-- 报表展示区（可手动修改任意数据） -->
+    <div id="stateReportContent" style="margin-top:24px;"></div>
+  </div>
+
+  <!-- 财政报表模块 -->
+  <div class="card" id="moduleFinance" style="display:none;">
+    <h2><span class="icon">💰</span> 财政报表</h2>
+    <p style="color:#718096; margin-bottom:16px;">本模块为财政部门通用报表框架。功能正在完善中，请等待后续更新或联系开发者提供具体的报表格式图片。</p>
+    <div style="padding:24px; background:#f7fafc; border-radius:12px; text-align:center; color:#a0aec0;">
+      <div style="font-size:3em; margin-bottom:12px;">🚧</div>
+      <h3 style="color:#4a5568; margin-bottom:8px;">框架已就绪</h3>
+      <p>请提供您单位使用的财政报表格式图片或模板，我将进一步实现具体内容。</p>
+    </div>
+  </div>
+  </div><!-- /container -->
+  </main>
+</div><!-- /app-layout -->
+
+<script>
+let rawData = [];
+let headers = [];
+let mapping = {};
+let generatedReports = {};
+let provisions = { ar: 0, otherReceivables: 0, shortTermSplit: 0 };
+let manualMappings = {};
+let detectedBadDebtTotal = 0;
+let adjustmentLog = []; // 调整记录
+let stateReport = null; // 国资报表数据
+let priorYearData = null; // 上年同期数据
+let lastMonthValues = {}; // 上月填报数（本月数 = 本年累计 - 上月填报数）
+let manualInputValues = {}; // 手动输入值（应交税费到计提资产折旧等）
+let stateReportHistory = []; // 国资报表历史记录（每一步保存一份快照）
+let currentStep = 1; // 当前操作步骤
+
+// ============== 国资报表三步操作流程 ==============
+function goToStep(step) {
+  currentStep = step;
+  // 更新指示器样式
+  for (let i = 1; i <= 3; i++) {
+    const ind = document.getElementById('step' + i + 'Indicator');
+    if (!ind) continue;
+    if (i === step) {
+      ind.style.borderColor = ['#667eea', '#4caf50', '#ffc107'][i-1];
+      ind.style.opacity = '1';
+      const numColor = ['#667eea', '#4caf50', '#856404'][i-1];
+      ind.querySelector('div').style.color = numColor;
+    } else {
+      ind.style.borderColor = '#cbd5e0';
+      ind.style.opacity = '0.5';
+      ind.querySelector('div').style.color = '#a0aec0';
+    }
+  }
+  // 切换步骤显示
+  document.getElementById('step1Box').style.display = (step === 1) ? 'block' : 'none';
+  document.getElementById('step2Box').style.display = (step === 2) ? 'block' : 'none';
+  document.getElementById('step3Box').style.display = (step === 3) ? 'block' : 'none';
+
+  // 切换到步骤2时检查前置条件
+  if (step === 2) {
+    if (!checkStateReportPrerequisite()) {
+      showErrorMsg('请先生成财务报表');
+      goToStep(1);
+      return;
+    }
+    // 自动填入本年累计
+    autoFillCurrentPeriod();
+  }
+  // 切换到步骤3时渲染竖向输入
+  if (step === 3) {
+    renderVerticalLastMonthInputs();
+    // 自动重算并渲染报表
+    recalcAndRender();
+  }
+}
+
+function checkUnmatchedItems() {
+  // 检查国资报表中哪些项目在上一年报表中没对应上
+  const unmatched = { balanceSheet: [], incomeStatement: [] };
+  if (!priorYearData) return unmatched;
+
+  // 资产负债表项目
+  const bsKeys = ['totalAssets', 'currentAssets', 'cash', 'notesReceivable', 'accountsReceivable',
+    'inventory', 'totalLiabilities', 'currentLiabilities', 'notesPayable', 'accountsPayable',
+    'shortTermBorrowings', 'longTermBorrowings', 'totalEquity', 'parentEquity'];
+  for (const key of bsKeys) {
+    const val = getPriorYearAmount('balanceSheet', key);
+    if (val === null) {
+      const row = STATE_REPORT_ROWS.find(r => r.key === key);
+      if (row) unmatched.balanceSheet.push(row.label.replace(/^\d+\.\s*/, ''));
+    }
+  }
+
+  // 利润表项目
+  const isKeys = ['totalRevenue', 'operatingCost', 'taxSurcharges', 'sellingExpenses', 'adminExpenses',
+    'rdExpenses', 'financeExpenses', 'assetImpairment', 'creditImpairment', 'otherIncome',
+    'investmentIncome', 'fairValueChange', 'assetDisposalIncome', 'operatingProfit',
+    'nonOperatingIncome', 'nonOperatingExpenses', 'totalProfit', 'netProfit'];
+  for (const key of isKeys) {
+    const val = getPriorYearAmount('incomeStatement', key);
+    if (val === null) {
+      const row = STATE_REPORT_ROWS.find(r => r.key === key);
+      if (row) unmatched.incomeStatement.push(row.label.replace(/^\d+\.\s*/, ''));
+    }
+  }
+  return unmatched;
+}
+
+function showUnmatchedBox() {
+  const unmatched = checkUnmatchedItems();
+  const box = document.getElementById('unmatchedBox');
+  if (!box) return;
+  if (unmatched.balanceSheet.length === 0 && unmatched.incomeStatement.length === 0) {
+    box.innerHTML = '';
+    return;
+  }
+  let html = '<div style="margin-top:12px; padding:12px; background:#fff3cd; border-radius:6px; border:1px solid #ffc107; font-size:0.85em;">';
+  html += '<div style="font-weight:600; color:#856404; margin-bottom:6px;">⚠️ 以下项目在上一年报表中未对应上：</div>';
+  if (unmatched.incomeStatement.length > 0) {
+    html += '<div style="margin-top:6px;"><strong style="color:#1565c0;">利润表：</strong>';
+    html += unmatched.incomeStatement.map(n => '<span style="display:inline-block; margin:2px 4px; padding:2px 8px; background:#fff; border-radius:4px; color:#721c24;">' + n + '</span>').join('');
+    html += '</div>';
+  }
+  if (unmatched.balanceSheet.length > 0) {
+    html += '<div style="margin-top:6px;"><strong style="color:#1565c0;">资产负债表：</strong>';
+    html += unmatched.balanceSheet.map(n => '<span style="display:inline-block; margin:2px 4px; padding:2px 8px; background:#fff; border-radius:4px; color:#721c24;">' + n + '</span>').join('');
+    html += '</div>';
+  }
+  html += '<div style="margin-top:6px; color:#856404; font-size:0.85em;">💡 提示：可手动在上一年报表中补充这些项目，或在"上年同期"列手动填写数值。</div>';
+  html += '</div>';
+  box.innerHTML = html;
+}
+
+function autoFillCurrentPeriod() {
+  if (!checkStateReportPrerequisite()) return;
+  // 调用原本的 generateStateReport 中的数据准备逻辑
+  buildStateReportData();
+  // 立即渲染一次报表（无上月数状态）
+  renderStateReport();
+  // 提示用户
+  document.getElementById('autoFillStatus').innerHTML = '<div style="padding:10px 14px; background:#d4edda; border:1px solid #c3e6cb; border-radius:6px; color:#155724; font-size:0.9em;">✅ 本年累计数据已自动填入（单位：万元）。请继续下一步录入上月数据，或在报表中直接点击单元格修改。</div>';
+  showInfoMsg('✅ 本年累计数据已填入');
+  saveHistorySnapshot('步骤2：本年累计已生成');
+}
+
+function buildStateReportData() {
+  if (!generatedReports.balanceSheet) return;
+  const bs = generatedReports.balanceSheet;
+  const is = generatedReports.incomeStatement;
+  if (!stateReport) stateReport = { current: {}, month: {}, prior: {}, manual: {} };
+
+  // 利润表项目（转为万元）
+  stateReport.current.totalRevenue = (is.current.totalOperatingRevenue || 0) / 10000;
+  stateReport.current.operatingCost = ((is.current.cost || 0) + (is.current.otherCost || 0)) / 10000;
+  stateReport.current.taxSurcharges = (is.current.taxSurcharges || 0) / 10000;
+  stateReport.current.sellingExpenses = (is.current.sellingExpenses || 0) / 10000;
+  stateReport.current.adminExpenses = (is.current.adminExpenses || 0) / 10000;
+  stateReport.current.rdExpenses = (is.current.rdExpenses || 0) / 10000;
+  stateReport.current.financeExpenses = (is.current.financeExpenses || 0) / 10000;
+  stateReport.current.assetImpairment = (is.current.assetImpairment || 0) / 10000;
+  stateReport.current.creditImpairment = (is.current.creditImpairment || 0) / 10000;
+  stateReport.current.otherIncome = (is.current.otherIncome || 0) / 10000;
+  stateReport.current.investmentIncome = (is.current.investmentIncome || 0) / 10000;
+  stateReport.current.fairValueChange = (is.current.fairValueChange || 0) / 10000;
+  stateReport.current.assetDisposalIncome = (is.current.assetDisposalIncome || 0) / 10000;
+  stateReport.current.operatingProfit = (is.current.operatingProfit || 0) / 10000;
+
+  const nonOperatingIncome = is.current.nonOperatingIncome || 0;
+  const nonOperatingExpenses = is.current.nonOperatingExpenses || 0;
+  stateReport.current.nonOperatingIncomeNet = (nonOperatingIncome - nonOperatingExpenses) / 10000;
+  stateReport.current.nonOperatingIncome = nonOperatingIncome / 10000;
+  stateReport.current.nonOperatingExpenses = nonOperatingExpenses / 10000;
+
+  stateReport.current.govSubsidy = (stateReport.manual.govSubsidy !== undefined ? stateReport.manual.govSubsidy : (manualInputValues.govSubsidy || 0)) / 10000;
+  stateReport.current.totalProfit = (is.current.totalProfit || 0) / 10000;
+  stateReport.current.netProfit = (is.current.netProfit || 0) / 10000;
+
+  // 资产负债表项目（转为万元）
+  stateReport.current.totalAssets = (bs.closing.totalAssets || 0) / 10000;
+  stateReport.current.currentAssets = (bs.closing.currentAssetTotal || 0) / 10000;
+  stateReport.current.cash = (bs.closing.cash || 0) / 10000;
+  stateReport.current.notesReceivable = (bs.closing.notesReceivable || 0) / 10000;
+  stateReport.current.accountsReceivable = (bs.closing.accountsReceivable || 0) / 10000;
+  stateReport.current.inventory = (bs.closing.inventory || 0) / 10000;
+  stateReport.current.rawMaterials = (bs.closing.rawMaterials || 0) / 10000;
+  stateReport.current.finishedGoods = (bs.closing.finishedGoods || 0) / 10000;
+  stateReport.current.contractAssets = (bs.closing.contractAssets || 0) / 10000;
+  stateReport.current.totalLiabilities = (bs.closing.totalLiabilities || 0) / 10000;
+  stateReport.current.currentLiabilities = (bs.closing.currentLiabilityTotal || 0) / 10000;
+  stateReport.current.notesPayable = (bs.closing.notesPayable || 0) / 10000;
+  stateReport.current.accountsPayable = (bs.closing.accountsPayable || 0) / 10000;
+  stateReport.current.bandLiabilitiesTotal = ((bs.closing.shortTermBorrowings || 0) + (bs.closing.longTermBorrowings || 0) + (bs.closing.bondsPayable || 0) + (bs.closing.nonCurrentDueWithinYearL || 0)) / 10000;
+  stateReport.current.shortTermBorrowings = (bs.closing.shortTermBorrowings || 0) / 10000;
+  stateReport.current.longTermBorrowings = (bs.closing.longTermBorrowings || 0) / 10000;
+  stateReport.current.totalEquity = (bs.closing.totalEquity || 0) / 10000;
+  stateReport.current.parentEquity = (bs.closing.totalEquityParent || 0) / 10000;
+
+  // 手动输入项（24-37项，单位：元，转为万元）
+  const manualItems = ['operatingCashInflow', 'capitalExpenditure', 'totalTaxPayable', 'taxPayableVAT',
+    'taxPayableConsumption', 'taxPayableIncome', 'totalTaxPaid', 'taxPaidVAT', 'taxPaidConsumption',
+    'taxPaidIncome', 'salaryPayable', 'actualSalaryPaid', 'salaryTotal', 'onDutySalary', 'dispatchFee',
+    'avgEmployeeCount', 'avgOnDutyCount', 'avgWorkerCount', 'avgDispatchCount',
+    'fixedAssetInvestment', 'assetDepreciation', 'exportRevenue', 'rdInvestment', 'marketCap'];
+  for (const k of manualItems) {
+    const v = stateReport.manual[k] !== undefined ? stateReport.manual[k] : (manualInputValues[k] || 0);
+    stateReport.current[k] = (k === 'avgEmployeeCount' || k === 'avgOnDutyCount' || k === 'avgWorkerCount' || k === 'avgDispatchCount') ? v : (v / 10000);
+  }
+
+  // 增加值计算
+  const operatingSurplus = stateReport.current.operatingProfit + stateReport.current.govSubsidy;
+  const netProductionTax = stateReport.current.totalTaxPayable - stateReport.current.taxPayableIncome;
+  const assetDepreciationVal = stateReport.current.assetDepreciation;
+  const laborReward = stateReport.current.salaryPayable;
+  stateReport.current.operatingSurplus = operatingSurplus;
+  stateReport.current.netProductionTax = netProductionTax;
+  stateReport.current.assetDepreciationSub = assetDepreciationVal;
+  stateReport.current.laborReward = laborReward;
+  stateReport.current.valueAdded = operatingSurplus + netProductionTax + assetDepreciationVal + laborReward;
+
+  // 上年同期数据
+  stateReport.prior = stateReport.prior || {};
+  const hasPriorData = priorYearData && (Object.keys(priorYearData.balanceSheet).length > 0 || Object.keys(priorYearData.incomeStatement).length > 0);
+  if (hasPriorData) {
+    const isMapping = {
+      'totalRevenue': 'totalRevenue', 'operatingCost': 'operatingCost',
+      'taxSurcharges': 'taxSurcharges', 'sellingExpenses': 'sellingExpenses',
+      'adminExpenses': 'adminExpenses', 'rdExpenses': 'rdExpenses',
+      'financeExpenses': 'financeExpenses', 'assetImpairment': 'assetImpairment',
+      'creditImpairment': 'creditImpairment', 'otherIncome': 'otherIncome',
+      'investmentIncome': 'investmentIncome', 'fairValueChange': 'fairValueChange',
+      'assetDisposalIncome': 'assetDisposalIncome', 'operatingProfit': 'operatingProfit',
+      'nonOperatingIncome': 'nonOperatingIncome', 'nonOperatingExpenses': 'nonOperatingExpenses',
+      'totalProfit': 'totalProfit', 'netProfit': 'netProfit'
+    };
+    const isReportNames = {
+      'totalRevenue': ['营业总收入', '营业收入'],
+      'operatingCost': ['营业成本', '主营业务成本'],
+      'taxSurcharges': ['税金及附加', '营业税金及附加'],
+      'sellingExpenses': ['销售费用', '营业费用'],
+      'adminExpenses': ['管理费用'],
+      'rdExpenses': ['研发费用', '研究费用'],
+      'financeExpenses': ['财务费用'],
+      'assetImpairment': ['资产减值损失'],
+      'creditImpairment': ['信用减值损失'],
+      'otherIncome': ['其他收益'],
+      'investmentIncome': ['投资收益'],
+      'fairValueChange': ['公允价值变动收益', '公允价值变动损益'],
+      'assetDisposalIncome': ['资产处置收益'],
+      'operatingProfit': ['营业利润'],
+      'nonOperatingIncome': ['营业外收入'],
+      'nonOperatingExpenses': ['营业外支出'],
+      'totalProfit': ['利润总额'],
+      'netProfit': ['净利润']
+    };
+    for (const [key, names] of Object.entries(isReportNames)) {
+      let val = null;
+      for (const n of names) {
+        val = getPriorYearAmount('incomeStatement', n);
+        if (val !== null) break;
+      }
+      if (val !== null) stateReport.prior[key] = val / 10000;
+    }
+    if (stateReport.prior.nonOperatingIncome !== undefined || stateReport.prior.nonOperatingExpenses !== undefined) {
+      stateReport.prior.nonOperatingIncomeNet = (stateReport.prior.nonOperatingIncome || 0) - (stateReport.prior.nonOperatingExpenses || 0);
+    }
+
+    const bsReportNames = {
+      'totalAssets': ['资产总计', '资产合计'],
+      'currentAssets': ['流动资产合计', '流动资产'],
+      'cash': ['货币资金'],
+      'notesReceivable': ['应收票据'],
+      'accountsReceivable': ['应收账款'],
+      'inventory': ['存货'],
+      'rawMaterials': ['其中：原材料', '原材料'],
+      'finishedGoods': ['库存商品', '库存商品(产成品)'],
+      'contractAssets': ['合同资产'],
+      'totalLiabilities': ['负债合计', '负债总额'],
+      'currentLiabilities': ['流动负债合计', '流动负债'],
+      'notesPayable': ['应付票据'],
+      'accountsPayable': ['应付账款'],
+      'shortTermBorrowings': ['短期借款'],
+      'longTermBorrowings': ['长期借款'],
+      'totalEquity': ['所有者权益合计', '所有者权益（或股东权益）合计'],
+      'parentEquity': ['归属于母公司所有者权益合计']
+    };
+    for (const [key, names] of Object.entries(bsReportNames)) {
+      let val = null;
+      for (const n of names) {
+        val = getPriorYearAmount('balanceSheet', n);
+        if (val !== null) break;
+      }
+      if (val !== null) stateReport.prior[key] = val / 10000;
+    }
+  }
+}
+
+function calcMonthValues() {
+  if (!stateReport) return;
+  // 计算本月数 = 本年累计 - 上月填报数（单位都是万元）
+  for (const key in stateReport.current) {
+    const lastMonthRaw = lastMonthValues[key];
+    if (lastMonthRaw !== undefined && lastMonthRaw !== null && !isNaN(lastMonthRaw)) {
+      stateReport.month[key] = stateReport.current[key] - lastMonthRaw;
+    } else {
+      stateReport.month[key] = null;
+    }
+  }
+}
+
+function recalcAndRender() {
+  if (!stateReport) {
+    autoFillCurrentPeriod();
+  }
+  calcMonthValues();
+  renderStateReport();
+  saveHistorySnapshot('步骤3：已重算并更新报表');
+  showInfoMsg('✅ 报表已更新');
+}
+
+function renderVerticalLastMonthInputs() {
+  const container = document.getElementById('verticalLastMonthInputs');
+  if (!container) return;
+  // 全部项目竖向排列
+  let html = '<table style="width:100%; border-collapse:collapse;">';
+  html += '<thead><tr style="background:#f7fafc; text-align:left;">';
+  html += '<th style="padding:6px; width:40px;">序号</th>';
+  html += '<th style="padding:6px;">项目</th>';
+  html += '<th style="padding:6px; width:140px;">上月填报数（万元）</th>';
+  html += '<th style="padding:6px; width:80px;">行次</th>';
+  html += '</tr></thead><tbody>';
+  let idx = 1;
+  let lineNo = 1;
+  for (const row of STATE_REPORT_ROWS) {
+    if (!row.key) {
+      // 仅为展示的非数据行
+      if (row.type === 'sub' && !row.key) continue;
+      lineNo++;
+      continue;
+    }
+    const label = row.label.replace(/^\d+\.\s*/, '');
+    const val = lastMonthValues[row.key];
+    const displayVal = (val !== undefined && val !== null) ? val : '';
+    html += '<tr style="border-bottom:1px solid #edf2f7;" data-row-key="' + row.key + '">';
+    html += '<td style="padding:6px; color:#718096; font-size:0.85em;">' + idx + '</td>';
+    html += '<td style="padding:6px; font-size:0.9em;">' + label + '</td>';
+    html += '<td style="padding:6px;">';
+    html += '<input type="text" data-key="' + row.key + '" class="v-input" value="' + displayVal + '" placeholder="0" tabindex="' + idx + '" autocomplete="off" style="width:100%; padding:4px 8px; border:1px solid #cbd5e0; border-radius:4px; font-size:0.9em; text-align:right;">';
+    html += '</td>';
+    html += '<td style="padding:6px; color:#718096; text-align:center; font-size:0.85em;">' + lineNo + '</td>';
+    html += '</tr>';
+    idx++;
+    lineNo++;
+  }
+  html += '</tbody></table>';
+  html += '<p style="margin-top:8px; font-size:0.8em; color:#856404;">💡 提示：在输入框中按 <kbd style="background:#fff; padding:1px 6px; border:1px solid #cbd5e0; border-radius:3px;">↓</kbd> 键自动跳到下一项，<kbd style="background:#fff; padding:1px 6px; border:1px solid #cbd5e0; border-radius:3px;">Enter</kbd> 键跳到下一项</p>';
+  container.innerHTML = html;
+  bindVerticalInputEvents();
+}
+
+function bindVerticalInputEvents() {
+  const inputs = document.querySelectorAll('#verticalLastMonthInputs .v-input');
+  inputs.forEach((input, idx) => {
+    input.addEventListener('keydown', function(e) {
+      if (e.key === 'ArrowDown' || e.key === 'Enter') {
+        e.preventDefault();
+        if (idx + 1 < inputs.length) {
+          inputs[idx + 1].focus();
+          inputs[idx + 1].select();
+        }
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (idx > 0) {
+          inputs[idx - 1].focus();
+          inputs[idx - 1].select();
+        }
+      }
+    });
+    input.addEventListener('input', function() {
+      const key = this.dataset.key;
+      const rawVal = String(this.value).replace(/,/g, '').trim();
+      if (rawVal === '') {
+        delete lastMonthValues[key];
+      } else {
+        lastMonthValues[key] = parseFloat(rawVal) || 0;
+      }
+      // 输入时实时更新本月数
+      calcMonthValues();
+      // 局部刷新报表中本月数列
+      updateMonthCell(key, stateReport.month[key]);
+    });
+  });
+}
+
+function updateMonthCell(key, val) {
+  const td = document.querySelector('td[data-cell-key="' + key + '"][data-cell-col="month"]');
+  if (td) td.textContent = (val !== null && val !== undefined && !isNaN(val)) ? formatNum(val) : '';
+}
+
+function clearLastMonthValues() {
+  if (!confirm('确认清空所有上月填报数？')) return;
+  lastMonthValues = {};
+  renderVerticalLastMonthInputs();
+  recalcAndRender();
+  saveHistorySnapshot('已清空上月数据');
+  showInfoMsg('✅ 上月数据已清空');
+}
+
+function saveHistorySnapshot(note) {
+  if (!stateReport) return;
+  const snap = {
+    time: new Date().toLocaleString('zh-CN'),
+    note: note || '',
+    current: JSON.parse(JSON.stringify(stateReport.current || {})),
+    month: JSON.parse(JSON.stringify(stateReport.month || {})),
+    prior: JSON.parse(JSON.stringify(stateReport.prior || {})),
+    lastMonthValues: JSON.parse(JSON.stringify(lastMonthValues || {})),
+    manual: JSON.parse(JSON.stringify(stateReport.manual || {}))
+  };
+  stateReportHistory.push(snap);
+  // 最多保留30条
+  if (stateReportHistory.length > 30) stateReportHistory.shift();
+}
+
+function showHistoryPanel() {
+  let html = '<div style="position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.5); z-index:9999; display:flex; align-items:center; justify-content:center;" onclick="if(event.target===this) closeHistoryPanel()">';
+  html += '<div style="background:white; border-radius:12px; padding:24px; max-width:700px; width:90%; max-height:80vh; overflow-y:auto;">';
+  html += '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">';
+  html += '<h3 style="color:#2d3748;">📚 国资报表历史记录（共 ' + stateReportHistory.length + ' 条）</h3>';
+  html += '<button class="btn secondary" onclick="closeHistoryPanel()">关闭</button>';
+  html += '</div>';
+  if (stateReportHistory.length === 0) {
+    html += '<p style="color:#a0aec0; text-align:center; padding:40px;">暂无历史记录</p>';
+  } else {
+    html += '<table style="width:100%; border-collapse:collapse;">';
+    html += '<thead><tr style="background:#f7fafc;"><th style="padding:8px; text-align:left;">序号</th><th style="padding:8px; text-align:left;">时间</th><th style="padding:8px; text-align:left;">操作</th><th style="padding:8px; text-align:left;">操作</th></tr></thead><tbody>';
+    stateReportHistory.forEach((h, i) => {
+      html += '<tr style="border-bottom:1px solid #edf2f7;">';
+      html += '<td style="padding:8px;">' + (i + 1) + '</td>';
+      html += '<td style="padding:8px; font-size:0.85em;">' + h.time + '</td>';
+      html += '<td style="padding:8px;">' + h.note + '</td>';
+      html += '<td style="padding:8px;"><button class="btn secondary" style="padding:2px 10px; font-size:0.8em;" onclick="restoreHistory(' + i + ')">恢复</button></td>';
+      html += '</tr>';
+    });
+    html += '</tbody></table>';
+  }
+  html += '</div></div>';
+  const div = document.createElement('div');
+  div.id = 'historyPanel';
+  div.innerHTML = html;
+  document.body.appendChild(div);
+}
+
+function closeHistoryPanel() {
+  const p = document.getElementById('historyPanel');
+  if (p) p.remove();
+}
+
+function restoreHistory(idx) {
+  const h = stateReportHistory[idx];
+  if (!h) return;
+  if (!confirm('确认恢复到「' + h.note + '」(' + h.time + ')的历史数据？当前未保存的修改将丢失。')) return;
+  stateReport.current = JSON.parse(JSON.stringify(h.current));
+  stateReport.month = JSON.parse(JSON.stringify(h.month));
+  stateReport.prior = JSON.parse(JSON.stringify(h.prior));
+  lastMonthValues = JSON.parse(JSON.stringify(h.lastMonthValues));
+  if (h.manual) stateReport.manual = JSON.parse(JSON.stringify(h.manual));
+  renderVerticalLastMonthInputs();
+  renderStateReport();
+  closeHistoryPanel();
+  showInfoMsg('✅ 已恢复到历史版本');
+}
+
+// 旧函数（保留为兼容）
+function toggleLastMonthInputs() {
+  goToStep(3);
+}
+function toggleManualInputs() {
+  goToStep(2);
+}
+function renderLastMonthInputs() {
+  renderVerticalLastMonthInputs();
+}
+function renderManualInputs() {
+  // 已整合到步骤2
+  autoFillCurrentPeriod();
+}
+
+// ============== 国资报表输入区控制 ==============
+function toggleLastMonthInputs() {
+  const div = document.getElementById('lastMonthInputs');
+  if (div.style.display === 'none') {
+    renderLastMonthInputs();
+    div.style.display = 'block';
+  } else {
+    div.style.display = 'none';
+  }
+}
+
+function toggleManualInputs() {
+  const div = document.getElementById('manualInputs');
+  if (div.style.display === 'none') {
+    renderManualInputs();
+    div.style.display = 'block';
+  } else {
+    div.style.display = 'none';
+  }
+}
+
+function renderLastMonthInputs() {
+  const container = document.getElementById('lastMonthInputs');
+  // 生成所有需要上月填报的项目输入框（数据单位：万元）
+  const autoItems = [
+    'totalRevenue', 'operatingCost', 'taxSurcharges', 'sellingExpenses', 'adminExpenses', 'rdExpenses', 'financeExpenses',
+    'assetImpairment', 'creditImpairment', 'otherIncome', 'investmentIncome', 'fairValueChange', 'assetDisposalIncome',
+    'operatingProfit', 'nonOperatingIncomeNet', 'totalProfit', 'netProfit',
+    'totalAssets', 'currentAssets', 'cash', 'notesReceivable', 'accountsReceivable', 'inventory',
+    'totalLiabilities', 'currentLiabilities', 'notesPayable', 'accountsPayable',
+    'bandLiabilitiesTotal', 'shortTermBorrowings', 'longTermBorrowings',
+    'totalEquity', 'parentEquity'
+  ];
+  let html = '<p style="font-size:0.75em; color:#856404; margin:4px 0 8px;">⚠️ 请输入上月已填报金额（单位：万元）</p>';
+  html += '<div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">';
+  for (const key of autoItems) {
+    const row = STATE_REPORT_ROWS.find(r => r.key === key);
+    if (!row) continue;
+    const label = row.label.replace(/^\d+\.\s*/, '');
+    html += '<div style="padding:4px;">';
+    html += '<label style="font-size:0.8em; color:#4a5568; display:block; margin-bottom:2px;">' + label + '（万元）</label>';
+    html += '<input type="text" data-key="' + key + '" class="last-month-input" value="' + (lastMonthValues[key] !== undefined && lastMonthValues[key] !== null ? lastMonthValues[key] : '') + '" placeholder="0" style="width:100%; padding:4px 8px; border:1px solid #cbd5e0; border-radius:4px; font-size:0.85em;">';
+    html += '</div>';
+  }
+  html += '</div>';
+  html += '<p style="font-size:0.75em; color:#856404; margin-top:8px;">💡 输入完成后点击"生成国资报表"按钮。未输入的项目本月数将显示为空。</p>';
+  container.innerHTML = html;
+  
+  // 绑定事件保存输入值（单位：万元）
+  container.querySelectorAll('.last-month-input').forEach(input => {
+    input.addEventListener('change', function() {
+      const key = this.dataset.key;
+      const rawVal = String(this.value).replace(/,/g, '').trim();
+      if (rawVal === '') {
+        delete lastMonthValues[key];
+      } else {
+        lastMonthValues[key] = parseFloat(rawVal) || 0;
+      }
+    });
+  });
+}
+
+function renderManualInputs() {
+  const container = document.getElementById('manualInputs');
+  const manualRows = STATE_REPORT_ROWS.filter(r => r.manual && r.key);
+  let html = '<div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">';
+  for (const row of manualRows) {
+    const label = row.label.replace(/^\d+\.\s*/, '');
+    html += '<div style="padding:4px;">';
+    html += '<label style="font-size:0.8em; color:#155724; display:block; margin-bottom:2px;">' + label + '</label>';
+    html += '<input type="text" data-key="' + row.key + '" class="manual-input" value="' + (manualInputValues[row.key] || '') + '" placeholder="0" style="width:100%; padding:4px 8px; border:1px solid #28a745; border-radius:4px; font-size:0.85em;">';
+    html += '</div>';
+  }
+  html += '</div>';
+  html += '<p style="font-size:0.75em; color:#155724; margin-top:8px;">💡 输入完成后点击"生成国资报表"按钮</p>';
+  container.innerHTML = html;
+  
+  container.querySelectorAll('.manual-input').forEach(input => {
+    input.addEventListener('change', function() {
+      const key = this.dataset.key;
+      const val = parseFloat(String(this.value).replace(/,/g, '')) || 0;
+      manualInputValues[key] = val;
+    });
+  });
+}
+
+// ============== 模块切换 ==============
+function switchModule(module) {
+  // 更新导航激活状态
+  document.querySelectorAll('.nav-item').forEach(el => {
+    el.classList.toggle('active', el.dataset.module === module);
+  });
+
+  // 切换模块显示
+  const titles = {
+    auto: ['📊 财务报表自动生成工具', '上传科目余额表，自动生成资产负债表和利润表'],
+    state: ['🏛️ 国资监管报表', '基于已生成报表，输出国资监管报表'],
+    finance: ['💰 财政报表', '财政部门通用报表（待完善）']
+  };
+  document.getElementById('moduleTitle').textContent = titles[module][0];
+  document.getElementById('moduleSubtitle').textContent = titles[module][1];
+
+  document.getElementById('moduleAuto').style.display = (module === 'auto') ? 'block' : 'none';
+  document.getElementById('moduleState').style.display = (module === 'state') ? 'block' : 'none';
+  document.getElementById('moduleFinance').style.display = (module === 'finance') ? 'block' : 'none';
+
+  if (module === 'state') {
+    checkStateReportPrerequisite();
+  }
+}
+
+function checkStateReportPrerequisite() {
+  const checkDiv = document.getElementById('stateReportCheck');
+  if (!generatedReports.balanceSheet) {
+    checkDiv.innerHTML = '<div style="padding:16px; background:#fff3cd; border:1px solid #ffeaa7; border-radius:8px; color:#856404;">⚠️ 请先在"自动生成报表"中完成报表生成（上传科目余额表 → 确认映射 → 生成报表）。</div>';
+    return false;
+  }
+  checkDiv.innerHTML = '<div style="padding:16px; background:#d4edda; border:1px solid #c3e6cb; border-radius:8px; color:#155724;">✅ 已检测到已生成的资产负债表和利润表数据，可以生成国资报表。</div>';
+  return true;
+}
+
+// ============== 报表调整 ==============
+function showBalanceAdjust() {
+  if (!generatedReports.balanceSheet) {
+    showErrorMsg('请先生成报表');
+    return;
+  }
+  // 滚动到调整卡片
+  document.getElementById('balanceAdjustCard').style.display = 'block';
+  document.getElementById('balanceAdjustCard').scrollIntoView({ behavior: 'smooth' });
+  refreshAdjustItemOptions();
+  refreshBalanceStatus();
+}
+
+function refreshAdjustItemOptions() {
+  const report = document.getElementById('adjustReport').value;
+  const itemSelect = document.getElementById('adjustItem');
+  itemSelect.innerHTML = '';
+
+  let rows = [];
+  if (report === 'balanceSheet') {
+    rows = [...BS_LEFT_ROWS, ...BS_RIGHT_ROWS];
+  } else {
+    rows = IS_ROWS;
+  }
+  rows.forEach(r => {
+    if (r.key && (r.type === 'item' || r.type === 'subtotal' || r.type === 'total')) {
+      const opt = document.createElement('option');
+      opt.value = report + '||' + r.key;
+      opt.textContent = r.label + ' [' + r.key + ']';
+      itemSelect.appendChild(opt);
+    }
+  });
+}
+
+function refreshBalanceStatus() {
+  if (!generatedReports.balanceSheet) return;
+  const bs = generatedReports.balanceSheet;
+  const diff = bs.closing.totalAssets - bs.closing.totalLiabilitiesAndEquity;
+  const statusDiv = document.getElementById('balanceAdjustStatus');
+  if (Math.abs(diff) < 0.01) {
+    statusDiv.innerHTML = '<div class="balance-check ok">✅ 资产负债表平衡：资产总计 = 负债和所有者权益总计 = ' + formatNum(bs.closing.totalAssets) + '</div>';
+  } else {
+    statusDiv.innerHTML = '<div class="balance-check warn">⚠️ 资产负债表不平衡！<br>资产总计：' + formatNum(bs.closing.totalAssets) + '<br>负债和所有者权益总计：' + formatNum(bs.closing.totalLiabilitiesAndEquity) + '<br>差额：' + formatNum(diff) + '（资产' + (diff > 0 ? '多' : '少') + '）<br>👉 请在下方选择科目并输入调整金额，使报表平衡。</div>';
+  }
+}
+
+function applyAdjustment() {
+  if (!generatedReports.balanceSheet) {
+    showErrorMsg('请先生成报表');
+    return;
+  }
+  const sel = document.getElementById('adjustItem').value;
+  if (!sel) return;
+  const [report, key] = sel.split('||');
+  const amountStr = document.getElementById('adjustAmount').value;
+  const amount = parseFloat(String(amountStr).replace(/,/g, '')) || 0;
+  const note = document.getElementById('adjustNote').value || '';
+
+  const target = (report === 'balanceSheet') ? generatedReports.balanceSheet.closing : generatedReports.incomeStatement.current;
+  if (target[key] === undefined) {
+    showErrorMsg('未找到该行项');
+    return;
+  }
+  target[key] = (target[key] || 0) + amount;
+
+  // 重新计算小计/合计
+  if (report === 'balanceSheet') {
+    recalculateBS();
+  } else {
+    recalculateIS();
+  }
+
+  adjustmentLog.push({ report, key, amount, note, time: new Date().toLocaleString('zh-CN') });
+  refreshBalanceStatus();
+  renderAdjustmentLog();
+  if (report === 'balanceSheet') {
+    renderBalanceSheet();
+  } else {
+    renderIncomeStatement();
+    // 利润表的净利润会影响资产负债表"未分配利润"—— 但这里保持简单，由用户手动同步
+  }
+  renderReconciliation();
+  // 若国资报表已生成，同步刷新
+  if (stateReport) {
+    generateStateReport();
+  }
+  showInfoMsg('✅ 已应用调整：' + key + (amount >= 0 ? ' +' : ' ') + formatNum(amount));
+  document.getElementById('adjustAmount').value = '';
+  document.getElementById('adjustNote').value = '';
+}
+
+function autoFillDifference() {
+  if (!generatedReports.balanceSheet) {
+    showErrorMsg('请先生成报表');
+    return;
+  }
+  const bs = generatedReports.balanceSheet;
+  const diff = bs.closing.totalAssets - bs.closing.totalLiabilitiesAndEquity;
+  if (Math.abs(diff) < 0.01) {
+    showInfoMsg('✅ 报表已经平衡，无需调整');
+    return;
+  }
+  // 自动选择"其他流动资产"或"未分配利润"，按差额方向
+  const adjustToLiability = diff > 0; // 资产多，需要增加负债或减少权益
+  document.getElementById('adjustReport').value = 'balanceSheet';
+  refreshAdjustItemOptions();
+  let targetKey = adjustToLiability ? 'otherCurrentAssets' : 'retainedEarnings';
+  if (!document.getElementById('adjustItem').querySelector('option[value="balanceSheet||' + targetKey + '"]')) {
+    targetKey = adjustToLiability ? 'otherPayables' : 'retainedEarnings';
+  }
+  document.getElementById('adjustItem').value = 'balanceSheet||' + targetKey;
+  document.getElementById('adjustAmount').value = (-diff).toFixed(2);
+  document.getElementById('adjustNote').value = '自动填入：平衡差额' + formatNum(diff);
+}
+
+function clearAdjustments() {
+  if (!confirm('确定清空所有调整并重新生成报表？（历史调整记录将被清除）')) return;
+  adjustmentLog = [];
+  const accountData = parseAccountData();
+  const incomeStatement = generateIncomeStatement(accountData);
+  const balanceSheet = generateBalanceSheet(accountData, incomeStatement);
+  generatedReports = { accountData, balanceSheet, incomeStatement };
+  renderBalanceSheet();
+  renderIncomeStatement();
+  renderReconciliation();
+  refreshBalanceStatus();
+  renderAdjustmentLog();
+  // 国资报表也同步清空并重新生成（若原来生成过）
+  if (stateReport) {
+    generateStateReport();
+  }
+  showInfoMsg('✅ 已清空所有调整并重新生成报表');
+}
+
+function recalculateBS(sideKey) {
+  const bs = generatedReports.balanceSheet;
+  if (!bs) return;
+
+  function sumKeys(side, keys) {
+    return keys.reduce((s, k) => s + (side[k] || 0), 0);
+  }
+  const currentAssetKeys = ['cash','clearingDeposits','loansToOthers','tradingFinancialAssets','fvThroughPnl','derivativeAssets','notesReceivable','accountsReceivable','receivablesFinancing','prepayments','premiumsReceivable','reinsuranceReceivable','reinsuranceReserve','otherReceivables','reverseRepoAssets','inventory','contractAssets','heldForSaleAssets','nonCurrentDueWithinYear','otherCurrentAssets'];
+  const nonCurrentAssetKeys = ['loansAndAdvances','debtInvestments','availableForSale','otherDebtInvestments','heldToMaturity','longTermReceivables','longTermInvestments','otherEquityInvestments','otherNonCurrentFinAssets','investmentProperty','fixedAssets','constructionInProgress','productiveBiologicalAssets','oilGasAssets','rightOfUseAssets','intangibleAssets','developmentExpenditure','goodwill','deferredExpenses','deferredTaxAssets','otherNonCurrentAssets'];
+  const currentLiabilityKeys = ['shortTermBorrowings','centralBankBorrowings','borrowingsFromOthers','tradingFinancialLiabilities','fvThroughPnlLiab','derivativeLiabilities','notesPayable','accountsPayable','advances','contractLiabilities','sellRepo','depositsAndInterbank','agencySecurities','underwritingSecurities','employeePayables','taxPayables','otherPayables','feesAndCommissions','reinsurancePayable','heldForSaleLiabilities','nonCurrentDueWithinYearL','otherCurrentLiabilities'];
+  const nonCurrentLiabilityKeys = ['insuranceContractReserve','longTermBorrowings','bondsPayable','leaseLiabilities','longTermPayables','employeePayablesNonCurrent','provisions','deferredIncomeNonCurrent','deferredTaxLiabilities','otherNonCurrentLiabilities'];
+  const equityKeys = ['shareCapital','otherEquityInstruments','capitalReserve','otherComprehensiveIncome','specialReserve','surplusReserve','generalRiskReserve','retainedEarnings'];
+
+  for (const side of ['closing', 'opening']) {
+    const s = bs[side];
+    s.currentAssetTotal = sumKeys(s, currentAssetKeys);
+    s.nonCurrentAssetTotal = sumKeys(s, nonCurrentAssetKeys);
+    s.totalAssets = s.currentAssetTotal + s.nonCurrentAssetTotal;
+    s.currentLiabilityTotal = sumKeys(s, currentLiabilityKeys);
+    s.nonCurrentLiabilityTotal = sumKeys(s, nonCurrentLiabilityKeys);
+    s.totalLiabilities = s.currentLiabilityTotal + s.nonCurrentLiabilityTotal;
+    s.totalEquityParent = sumKeys(s, equityKeys);
+    s.totalEquity = s.totalEquityParent + (s.minorityInterests || 0);
+    s.totalLiabilitiesAndEquity = s.totalLiabilities + s.totalEquity;
+  }
+}
+
+function recalculateIS() {
+  const is = generatedReports.incomeStatement;
+  if (!is) return;
+
+  function recalc(curr) {
+    curr.totalOperatingRevenue = curr.revenue + curr.otherRevenue + curr.interestIncome + curr.earnedPremium + curr.feeIncome;
+    curr.totalOperatingCost = curr.cost + curr.otherCost + curr.taxSurcharges + curr.sellingExpenses + curr.adminExpenses + curr.rdExpenses + curr.financeExpenses;
+    curr.operatingProfit = curr.totalOperatingRevenue - curr.totalOperatingCost + curr.otherIncome;
+    curr.totalProfit = curr.operatingProfit + curr.nonOperatingIncome - curr.nonOperatingExpenses;
+    curr.netProfit = curr.totalProfit - curr.incomeTax;
+    curr.totalComprehensiveIncome = curr.netProfit + curr.otherComprehensiveIncomeParent + curr.otherComprehensiveIncomeMinority;
+  }
+  recalc(is.current);
+  recalc(is.prior);
+}
+
+function renderAdjustmentLog() {
+  const div = document.getElementById('adjustmentLog');
+  if (adjustmentLog.length === 0) {
+    div.innerHTML = '';
+    return;
+  }
+  let html = '<h3 style="color:#2d3748; margin-bottom:12px;">📋 调整记录</h3>';
+  html += '<table class="financial-table"><thead><tr><th>时间</th><th>报表</th><th>科目</th><th>金额</th><th>说明</th></tr></thead><tbody>';
+  for (const log of adjustmentLog.slice().reverse()) {
+    html += '<tr>';
+    html += '<td>' + log.time + '</td>';
+    html += '<td>' + (log.report === 'balanceSheet' ? '资产负债表' : '利润表') + '</td>';
+    html += '<td>' + log.key + '</td>';
+    html += '<td class="num">' + formatNum(log.amount) + '</td>';
+    html += '<td>' + log.note + '</td>';
+    html += '</tr>';
+  }
+  html += '</tbody></table>';
+  div.innerHTML = html;
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+  const reportSel = document.getElementById('adjustReport');
+  if (reportSel) {
+    reportSel.addEventListener('change', refreshAdjustItemOptions);
+  }
+});
+
+// ============== 国资报表 ==============
+const STATE_REPORT_ROWS = [
+  { type: 'item', key: 'totalRevenue', label: '1. 营业总收入' },
+  { type: 'item', key: 'operatingCost', label: '2. 营业成本' },
+  { type: 'item', key: 'taxSurcharges', label: '3. 税金及附加' },
+  { type: 'item', key: 'sellingExpenses', label: '4. 销售费用' },
+  { type: 'item', key: 'adminExpenses', label: '5. 管理费用' },
+  { type: 'item', key: 'rdExpenses', label: '6. 研发费用' },
+  { type: 'item', key: 'financeExpenses', label: '7. 财务费用' },
+  { type: 'sub', label: '    其中：利息费用' },
+  { type: 'sub', label: '    汇兑净损失（净收益以"-"号填列）' },
+  { type: 'item', key: 'assetImpairment', label: '8. 资产减值损失（损失以"-"号填列）' },
+  { type: 'item', key: 'creditImpairment', label: '9. 信用减值损失（损失以"-"号填列）' },
+  { type: 'item', key: 'otherIncome', label: '10. 其他收益' },
+  { type: 'item', key: 'investmentIncome', label: '11. 投资收益（损失以"-"号填列）' },
+  { type: 'sub', label: '    其中：对联营企业和合营企业的投资收益' },
+  { type: 'item', key: 'fairValueChange', label: '12. 公允价值变动收益（损失以"-"号填列）' },
+  { type: 'item', key: 'assetDisposalIncome', label: '13. 资处置收益（损失以"-"号填列）' },
+  { type: 'calc', key: 'operatingProfit', label: '14. 营业利润（亏损以"-"号填列）' },
+  { type: 'item', key: 'nonOperatingIncomeNet', label: '15. 营业外收入净额' },
+  { type: 'sub', key: 'nonOperatingIncome', label: '    其中：营业外收入' },
+  { type: 'sub', key: 'nonOperatingExpenses', label: '         减：营业外支出' },
+  { type: 'sub', key: 'govSubsidy', label: '         其中：政府补助' },
+  { type: 'calc', key: 'totalProfit', label: '16. 利润总额（亏损以"-"号填列）' },
+  { type: 'calc', key: 'netProfit', label: '17. 净利润（亏损以"-"号填列）' },
+  { type: 'sub', label: '    其中：归属于母公司所有者的净利润' },
+  { type: 'item', key: 'totalAssets', label: '18. 资产总额' },
+  { type: 'item', key: 'currentAssets', label: '19. 流动资产' },
+  { type: 'sub', key: 'cash', label: '    其中：货币资金' },
+  { type: 'sub', key: 'notesReceivable', label: '         应收票据' },
+  { type: 'sub', key: 'accountsReceivable', label: '         应收账款' },
+  { type: 'sub', key: 'inventory', label: '         存货' },
+  { type: 'sub', key: 'rawMaterials', label: '            其中：原材料' },
+  { type: 'sub', key: 'finishedGoods', label: '         库存商品(产成品)' },
+  { type: 'sub', key: 'contractAssets', label: '         合同资产' },
+  { type: 'item', key: 'totalLiabilities', label: '20. 负债总额' },
+  { type: 'item', key: 'currentLiabilities', label: '21. 流动负债' },
+  { type: 'sub', key: 'notesPayable', label: '    其中：应付票据' },
+  { type: 'sub', key: 'accountsPayable', label: '         应付账款' },
+  { type: 'item', key: 'bandLiabilitiesTotal', label: '22. 带息负债总额' },
+  { type: 'sub', key: 'shortTermBorrowings', label: '    其中：银行借款' },
+  { type: 'sub', key: 'longTermBorrowings', label: '         应付债券' },
+  { type: 'item', key: 'totalEquity', label: '23. 所有者权益总额' },
+  { type: 'sub', key: 'parentEquity', label: '    其中：归属于母公司所有者权益总额' },
+  { type: 'item', key: 'operatingCashInflow', label: '24. 经营活动产生的现金净流量', manual: true },
+  { type: 'sub', label: '    其中：经营活动现金流入', manual: true },
+  { type: 'item', key: 'capitalExpenditure', label: '25. 资本化利息支出', manual: true },
+  { type: 'item', key: 'totalTaxPayable', label: '26. 应交税费总额', manual: true },
+  { type: 'sub', key: 'taxPayableVAT', label: '    其中：应交增值税', manual: true },
+  { type: 'sub', key: 'taxPayableConsumption', label: '         应交消费税', manual: true },
+  { type: 'sub', key: 'taxPayableIncome', label: '         应交所得税', manual: true },
+  { type: 'item', key: 'totalTaxPaid', label: '27. 已交税费总额', manual: true },
+  { type: 'sub', key: 'taxPaidVAT', label: '    其中：已交增值税', manual: true },
+  { type: 'sub', key: 'taxPaidConsumption', label: '         已交消费税', manual: true },
+  { type: 'sub', key: 'taxPaidIncome', label: '         已交所得税', manual: true },
+  { type: 'item', key: 'salaryPayable', label: '28. 应发职工薪酬总额', manual: true },
+  { type: 'item', key: 'actualSalaryPaid', label: '29. 实际发放职工薪酬总额', manual: true },
+  { type: 'sub', key: 'salaryTotal', label: '    其中：职工工资总额', manual: true },
+  { type: 'sub', key: 'onDutySalary', label: '         其中：在岗职工工资总额', manual: true },
+  { type: 'sub', key: 'dispatchFee', label: '         劳务派遣费用', manual: true },
+  { type: 'item', key: 'avgEmployeeCount', label: '30. 平均职工人数（人）', manual: true },
+  { type: 'sub', key: 'avgOnDutyCount', label: '    其中：平均在岗职工人数（人）', manual: true },
+  { type: 'item', key: 'avgWorkerCount', label: '31. 平均从业人员人数（人）', manual: true },
+  { type: 'sub', key: 'avgDispatchCount', label: '    其中：平均劳务派遣人数（人）', manual: true },
+  { type: 'item', key: 'fixedAssetInvestment', label: '32. 固定资产投资额', manual: true },
+  { type: 'item', key: 'assetDepreciation', label: '33. 计提的资产折旧额', manual: true },
+  { type: 'calc', key: 'valueAdded', label: '34. 增加值（劳动生产总值）' },
+  { type: 'sub', key: 'operatingSurplus', label: '    其中：营业盈余' },
+  { type: 'sub', key: 'netProductionTax', label: '         生产税净额' },
+  { type: 'sub', key: 'assetDepreciationSub', label: '         资产折旧' },
+  { type: 'sub', key: 'laborReward', label: '         劳动者报酬' },
+  { type: 'item', key: 'exportRevenue', label: '35. 出口产品销售收入', manual: true },
+  { type: 'item', key: 'rdInvestment', label: '36. 研发经费投入', manual: true },
+  { type: 'item', key: 'marketCap', label: '37. 上市公司市值', manual: true }
+];
+
+// ============== 上年同期数据导入（资产负债表 / 利润表）==============
+// 数据结构：
+// priorYearData = {
+//   balanceSheet: { 项目名称: 金额, ... },
+//   incomeStatement: { 项目名称: 金额, ... }
+// }
+
+function importPriorYearFile(event, type) {
+  const file = event.target.files[0];
+  if (!file) return;
+  
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const data = new Uint8Array(e.target.result);
+      const workbook = XLSX.read(data, { type: 'array' });
+      
+      if (!priorYearData) priorYearData = { balanceSheet: {}, incomeStatement: {} };
+      
+      let importedCount = 0;
+      let foundSheets = [];
+      let debugInfo = [];
+      
+      // 遍历每个 sheet
+      for (const sheetName of workbook.SheetNames) {
+        const sheet = workbook.Sheets[sheetName];
+        const json = XLSX.utils.sheet_to_json(sheet, { defval: '', header: 1 });
+        if (json.length < 2) continue;
+        
+        // 找到表头行（扩大搜索范围到前20行）
+        let headerRow = -1;
+        const colIndex = { item: -1, balance: -1, current: -1, prior: -1, liabItem: -1, liabBal: -1 };
+        for (let i = 0; i < Math.min(20, json.length); i++) {
+          const row = json[i];
+          for (let j = 0; j < row.length; j++) {
+            const cell = String(row[j] || '').trim();
+            // 负债+权益项目列
+            if (cell.includes('负债') && cell.includes('权益')) colIndex.liabItem = j;
+            // 负债+权益期末余额列（必须在负债列之后）
+            if (colIndex.liabItem >= 0 && j > colIndex.liabItem && (cell.includes('期末余额') || cell.includes('期末数'))) colIndex.liabBal = j;
+            // 资产项目列（放宽匹配）
+            if (colIndex.item < 0 && (cell.includes('项目') || cell.includes('科目名称') || cell.includes('科目'))) colIndex.item = j;
+            // 资产期末余额列（只取第一个，防止被负债侧覆盖）
+            if (colIndex.balance < 0 && (cell.includes('期末余额') || cell.includes('期末数'))) colIndex.balance = j;
+            // 期初余额
+            if (colIndex.prior < 0 && (cell.includes('期初余额') || cell.includes('期初数'))) colIndex.prior = j;
+            // 本期金额（利润表）
+            if (colIndex.current < 0 && (cell.includes('本期金额') || cell.includes('本年累计') || cell.includes('本期数'))) colIndex.current = j;
+          }
+          // 表头判定：找到项目列 + (余额列或金额列)
+          if (colIndex.item >= 0 && (colIndex.balance >= 0 || colIndex.current >= 0)) {
+            headerRow = i;
+            break;
+          }
+        }
+        
+        if (headerRow < 0 || colIndex.item < 0) {
+          debugInfo.push('Sheet「' + sheetName + '」：未找到表头行（搜索了前' + Math.min(20, json.length) + '行）');
+          continue;
+        }
+        
+        debugInfo.push('Sheet「' + sheetName + '」：表头在第' + (headerRow + 1) + '行，项目列=' + colIndex.item + '，资产期末余额列=' + colIndex.balance + '，负债项目列=' + colIndex.liabItem + '，负债期末余额列=' + colIndex.liabBal + '，本期金额列=' + colIndex.current);
+        
+        // 判断是资产负债表还是利润表
+        const allHeaders = json[headerRow].map(c => String(c || '').trim()).join('|');
+        const isBalanceSheet = allHeaders.includes('资产') || allHeaders.includes('负债') || colIndex.balance >= 0;
+        const isIncomeStatement = allHeaders.includes('营业') || allHeaders.includes('收入') || colIndex.current >= 0;
+        
+        debugInfo.push('  → 表头特征：BS=' + isBalanceSheet + ' IS=' + isIncomeStatement);
+        
+        // 判断是否处理本 sheet
+        const processBS = type === 'balanceSheet' && isBalanceSheet;
+        const processIS = type === 'incomeStatement' && isIncomeStatement;
+        if (!processBS && !processIS) {
+          debugInfo.push('  → 跳过：类型不匹配（请求=' + type + '）');
+          continue;
+        }
+        
+        // 处理资产负债表
+        if (processBS) {
+          let bsCount = 0;
+          // 资产部分
+          if (colIndex.balance >= 0) {
+            for (let i = headerRow + 1; i < json.length; i++) {
+              const row = json[i];
+              const item = String(row[colIndex.item] || '').trim();
+              if (!item) continue;
+              if (item.includes('编制单位') || item.includes('日期') || item.includes('负债')) continue;
+              const rawVal = String(row[colIndex.balance] || '').replace(/,/g, '').trim();
+              const amt = rawVal ? parseFloat(rawVal) : 0;
+              if (amt !== 0) {
+                priorYearData.balanceSheet[item] = amt;
+                bsCount++;
+              }
+            }
+          }
+          // 负债+权益部分
+          if (colIndex.liabItem >= 0 && colIndex.liabBal >= 0) {
+            for (let i = headerRow + 1; i < json.length; i++) {
+              const row = json[i];
+              const item = String(row[colIndex.liabItem] || '').trim();
+              if (!item) continue;
+              if (item.includes('编制单位') || item.includes('日期') || item.includes('资产')) continue;
+              const rawVal = String(row[colIndex.liabBal] || '').replace(/,/g, '').trim();
+              const amt = rawVal ? parseFloat(rawVal) : 0;
+              if (amt !== 0) {
+                priorYearData.balanceSheet[item] = amt;
+                bsCount++;
+              }
+            }
+          }
+          importedCount += bsCount;
+          debugInfo.push('  → 资产负债表导入 ' + bsCount + ' 条');
+          foundSheets.push(sheetName);
+        }
+        
+        // 处理利润表
+        if (processIS) {
+          let isCount = 0;
+          if (colIndex.current >= 0) {
+            for (let i = headerRow + 1; i < json.length; i++) {
+              const row = json[i];
+              const item = String(row[colIndex.item] || '').trim();
+              if (!item) continue;
+              if (item.includes('编制单位') || item.includes('日期')) continue;
+              const rawVal = String(row[colIndex.current] || '').replace(/,/g, '').trim();
+              const amt = rawVal ? parseFloat(rawVal) : 0;
+              if (amt !== 0) {
+                priorYearData.incomeStatement[item] = amt;
+                isCount++;
+              }
+            }
+          }
+          importedCount += isCount;
+          debugInfo.push('  → 利润表导入 ' + isCount + ' 条');
+          foundSheets.push(sheetName);
+        }
+      }
+      
+      const statusDiv = document.getElementById(type === 'balanceSheet' ? 'priorBSStatus' : 'priorISStatus');
+      if (importedCount > 0) {
+        statusDiv.innerHTML = '<span style="color:#155724;">✅ 成功导入 ' + importedCount + ' 条数据（Sheet: ' + foundSheets.join(', ') + '）</span>';
+        showInfoMsg('✅ ' + (type === 'balanceSheet' ? '资产负债表' : '利润表') + '导入成功');
+      } else {
+        // 显示调试信息帮助用户排查
+        statusDiv.innerHTML = '<span style="color:#721c24;">⚠️ 未识别到有效数据</span>' +
+          '<details style="margin-top:6px; cursor:pointer;">' +
+          '<summary style="font-size:0.8em; color:#4a5568;">点击查看调试信息</summary>' +
+          '<pre style="margin-top:4px; padding:8px; background:#f7fafc; border-radius:4px; font-size:0.75em; color:#4a5568; overflow:auto; max-height:200px;">' + debugInfo.join('\n') + '</pre>' +
+          '</details>';
+      }
+      
+      refreshPriorYearOverallStatus();
+      // 检查未匹配项
+      showUnmatchedBox();
+      // 自动保存一份历史记录
+      saveHistorySnapshot('步骤1：导入' + (type === 'balanceSheet' ? '资产负债表' : '利润表'));
+      console.log('上年同期导入调试：', debugInfo);
+    } catch (err) {
+      console.error(err);
+      showErrorMsg('导入失败：' + err.message);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function refreshPriorYearOverallStatus() {
+  const statusDiv = document.getElementById('priorYearStatus');
+  if (!statusDiv) return;
+  if (!priorYearData) {
+    statusDiv.innerHTML = '';
+    return;
+  }
+  const bsCount = Object.keys(priorYearData.balanceSheet).length;
+  const isCount = Object.keys(priorYearData.incomeStatement).length;
+  if (bsCount > 0 || isCount > 0) {
+    statusDiv.innerHTML = '<div style="padding:10px 14px; background:#d4edda; border:1px solid #c3e6cb; border-radius:8px; color:#155724; font-size:0.9em;">✅ 已加载上年同期数据：资产负债表 ' + bsCount + ' 项、利润表 ' + isCount + ' 项</div>';
+  }
+}
+
+// 根据项目名称获取上年同期金额
+// 返回 null 表示未找到匹配项，返回数字表示找到的金额（包括 0）
+function getPriorYearAmount(reportType, itemName) {
+  if (!priorYearData) return null;
+  const data = reportType === 'balanceSheet' ? priorYearData.balanceSheet : priorYearData.incomeStatement;
+  if (data[itemName] !== undefined) return data[itemName];
+  // 模糊匹配：去掉空格、括号、冒号、*、△后匹配
+  const normalize = s => String(s).replace(/[\s:：()（）*△#]/g, '');
+  const target = normalize(itemName);
+  for (const key in data) {
+    if (normalize(key) === target) return data[key];
+  }
+  for (const key in data) {
+    const nk = normalize(key);
+    if (nk.includes(target) || target.includes(nk)) {
+      return data[key];
+    }
+  }
+  return null;
+}
+
+function generateStateReport() {
+  // 已重构为三步操作流程：步骤2对应此函数
+  autoFillCurrentPeriod();
+}
+
+function renderStateReport() {
+  if (!stateReport) return;
+  const sr = stateReport.current;
+  const month = stateReport.month;
+  const prior = stateReport.prior || {};
+  const hasPrior = Object.keys(prior).length > 0;
+
+  let html = '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">';
+  html += '<h2 style="color:#2d3748; margin:0;">📋 国资监管报表（单位：万元）</h2>';
+  html += '<div style="display:flex; gap:6px;">';
+  html += '<button class="btn secondary" style="padding:4px 12px; font-size:0.8em;" onclick="saveHistorySnapshot(\'手动保存\'); showInfoMsg(\'✅ 已保存当前快照\');">💾 保存快照</button>';
+  html += '</div></div>';
+
+  html += '<div class="summary-bar">';
+  html += '<div class="summary-item"><div class="label">营业总收入</div><div class="value">' + formatNum(sr.totalRevenue) + '</div></div>';
+  html += '<div class="summary-item"><div class="label">净利润</div><div class="value">' + formatNum(sr.netProfit) + '</div></div>';
+  html += '<div class="summary-item"><div class="label">资产总额</div><div class="value">' + formatNum(sr.totalAssets) + '</div></div>';
+  html += '<div class="summary-item"><div class="label">负债总额</div><div class="value">' + formatNum(sr.totalLiabilities) + '</div></div>';
+  html += '</div>';
+
+  html += '<div style="margin-top:12px; padding:10px 14px; background:#e8f5e9; border-radius:6px; color:#2e7d32; font-size:0.9em;">💡 本月数 = 本年累计 - 上月填报数 | 单位：万元 | 📝 点击"本月数""本年累计""上年同期"任意单元格可手动修改数值</div>';
+
+  html += '<table class="financial-table"><thead><tr><th>项 目</th><th>行次</th><th>本月数</th><th>本年累计</th>' + (hasPrior ? '<th>上年同期</th>' : '') + '</tr></thead><tbody>';
+
+  let lineNo = 1;
+  for (const row of STATE_REPORT_ROWS) {
+    let rowClass = '';
+    let label = row.label;
+    let monthAmt = '';
+    let currentAmt = '';
+    let priorAmt = '';
+
+    if (row.type === 'calc' || row.type === 'item') {
+      if (row.key) {
+        const monthVal = month[row.key];
+        monthAmt = (monthVal !== null && monthVal !== undefined && !isNaN(monthVal)) ? formatNum(monthVal) : '';
+        currentAmt = formatNum(sr[row.key]);
+        if (hasPrior) {
+          const priorVal = prior[row.key];
+          priorAmt = (priorVal !== undefined && !isNaN(priorVal)) ? formatNum(priorVal) : '';
+        }
+      }
+      if (row.type === 'calc') {
+        rowClass = 'subtotal';
+        label = '<strong>' + label + '</strong>';
+        monthAmt = monthAmt ? '<strong>' + monthAmt + '</strong>' : '';
+        currentAmt = '<strong>' + currentAmt + '</strong>';
+        if (hasPrior && priorAmt) priorAmt = '<strong>' + priorAmt + '</strong>';
+      }
+    } else if (row.type === 'sub') {
+      rowClass = 'item-name';
+      label = '<span class="item-name" style="padding-left:48px">' + label + '</span>';
+      if (row.key) {
+        const monthVal = month[row.key];
+        monthAmt = (monthVal !== null && monthVal !== undefined && !isNaN(monthVal)) ? formatNum(monthVal) : '';
+        currentAmt = formatNum(sr[row.key]);
+        if (hasPrior) {
+          const priorVal = prior[row.key];
+          priorAmt = (priorVal !== undefined && !isNaN(priorVal)) ? formatNum(priorVal) : '';
+        }
+      }
+    }
+
+    // 让单元格可点击编辑（行次行不编辑）
+    const editableClass = row.key ? ' editable-cell' : '';
+    const monthCell = row.key
+      ? '<td class="num ' + rowClass + editableClass + '" data-cell-key="' + row.key + '" data-cell-col="month" onclick="editCell(this, \'month\')" title="点击修改">' + monthAmt + '</td>'
+      : '<td class="num ' + rowClass + '">' + monthAmt + '</td>';
+    const currentCell = row.key
+      ? '<td class="num ' + rowClass + editableClass + '" data-cell-key="' + row.key + '" data-cell-col="current" onclick="editCell(this, \'current\')" title="点击修改">' + currentAmt + '</td>'
+      : '<td class="num ' + rowClass + '">' + currentAmt + '</td>';
+    let priorCell = '';
+    if (hasPrior) {
+      priorCell = row.key
+        ? '<td class="num ' + rowClass + editableClass + '" data-cell-key="' + row.key + '" data-cell-col="prior" onclick="editCell(this, \'prior\')" title="点击修改">' + priorAmt + '</td>'
+        : '<td class="num ' + rowClass + '">' + priorAmt + '</td>';
+    }
+
+    html += '<tr class="' + rowClass + '">';
+    html += '<td class="' + rowClass + '">' + label + '</td>';
+    html += '<td style="text-align:center;">' + lineNo++ + '</td>';
+    html += monthCell;
+    html += currentCell;
+    if (hasPrior) html += priorCell;
+    html += '</tr>';
+  }
+  html += '</tbody></table>';
+  document.getElementById('stateReportContent').innerHTML = html;
+  // 添加可编辑样式
+  if (!document.getElementById('editableCellStyle')) {
+    const style = document.createElement('style');
+    style.id = 'editableCellStyle';
+    style.textContent = '.editable-cell { cursor: pointer; transition: background 0.15s; } .editable-cell:hover { background: #fef3cd !important; } .editable-cell.editing { background: #fff3cd !important; padding: 0 !important; } .editable-cell.editing input { width: 100%; padding: 4px 8px; border: 2px solid #667eea; border-radius: 4px; font-size: 0.95em; text-align: right; outline: none; }';
+    document.head.appendChild(style);
+  }
+}
+
+// 单击单元格进行编辑
+function editCell(td, col) {
+  if (td.classList.contains('editing')) return;
+  const key = td.dataset.cellKey;
+  const oldVal = td.textContent.replace(/,/g, '').trim();
+  td.classList.add('editing');
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.value = (oldVal === '' || oldVal === '-') ? '' : oldVal;
+  td.textContent = '';
+  td.appendChild(input);
+  input.focus();
+  input.select();
+  const finish = function(save) {
+    td.classList.remove('editing');
+    let newVal = save ? input.value.trim() : oldVal;
+    let numVal = parseFloat(String(newVal).replace(/,/g, ''));
+    if (save && !isNaN(numVal)) {
+      // 保存修改
+      if (col === 'month') {
+        // 本月数 = 本年累计 - 上月数，因此反推上月数
+        const currentVal = stateReport.current[key] || 0;
+        const newLastMonth = currentVal - numVal;
+        lastMonthValues[key] = newLastMonth;
+        // 重算本月数
+        calcMonthValues();
+        td.textContent = formatNum(stateReport.month[key]);
+      } else if (col === 'current') {
+        // 直接修改本年累计
+        if (!stateReport.manual) stateReport.manual = {};
+        stateReport.manual[key] = numVal * 10000; // 存为元
+        stateReport.current[key] = numVal;
+        // 重算本月数
+        calcMonthValues();
+        // 如果是受影响的计算项，重算
+        recalcDependentItems(key);
+        // 重新渲染整个报表
+        renderStateReport();
+        saveHistorySnapshot('手动修改本年累计：' + key);
+        return;
+      } else if (col === 'prior') {
+        if (!stateReport.prior) stateReport.prior = {};
+        stateReport.prior[key] = numVal;
+        td.textContent = formatNum(numVal);
+        saveHistorySnapshot('手动修改上年同期：' + key);
+      }
+    } else {
+      td.textContent = (newVal === '' || newVal === '-') ? '' : formatNum(parseFloat(newVal) || 0);
+    }
+    input.remove();
+  };
+  input.addEventListener('blur', () => finish(true));
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
+    if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+  });
+}
+
+function recalcDependentItems(changedKey) {
+  // 当某些关键项变更时，重算受影响的项
+  if (!stateReport) return;
+  if (['operatingProfit', 'govSubsidy'].includes(changedKey)) {
+    stateReport.current.operatingSurplus = (stateReport.current.operatingProfit || 0) + (stateReport.current.govSubsidy || 0);
+  }
+  if (['totalTaxPayable', 'taxPayableIncome'].includes(changedKey)) {
+    stateReport.current.netProductionTax = (stateReport.current.totalTaxPayable || 0) - (stateReport.current.taxPayableIncome || 0);
+  }
+  if (['operatingSurplus', 'netProductionTax', 'assetDepreciation', 'salaryPayable'].includes(changedKey)) {
+    stateReport.current.valueAdded = (stateReport.current.operatingSurplus || 0) + (stateReport.current.netProductionTax || 0) + (stateReport.current.assetDepreciation || 0) + (stateReport.current.salaryPayable || 0);
+  }
+}
+
+
+
+// renderStateReport moved above
+
+function exportStateReport() {
+  if (!stateReport) {
+    showErrorMsg('请先生成国资报表');
+    return;
+  }
+  const wb = XLSX.utils.book_new();
+  const prior = stateReport.prior || {};
+  const hasPrior = Object.keys(prior).length > 0;
+  const aoa = [
+    ['国资监管报表（单位：万元）'],
+    ['编制单位：', '', '日期：' + new Date().toLocaleDateString('zh-CN')],
+    hasPrior 
+      ? ['项 目', '行次', '本月数', '本年累计', '上年同期']
+      : ['项 目', '行次', '本月数', '本年累计']
+  ];
+  const sr = stateReport.current;
+  const month = stateReport.month;
+  let lineNo = 1;
+  for (const row of STATE_REPORT_ROWS) {
+    const label = row.label;
+    let monthAmt = '';
+    let currentAmt = '';
+    let priorAmt = '';
+    if (row.key) {
+      const monthVal = month[row.key];
+      monthAmt = (monthVal !== null && monthVal !== undefined && !isNaN(monthVal)) ? monthVal : '';
+      currentAmt = sr[row.key] || '';
+      if (hasPrior) {
+        const priorVal = prior[row.key];
+        priorAmt = (priorVal !== undefined && !isNaN(priorVal)) ? priorVal : '';
+      }
+    }
+    if (hasPrior) {
+      aoa.push([label, lineNo++, monthAmt, currentAmt, priorAmt]);
+    } else {
+      aoa.push([label, lineNo++, monthAmt, currentAmt]);
+    }
+  }
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws['!cols'] = hasPrior 
+    ? [{ wch: 40 }, { wch: 8 }, { wch: 18 }, { wch: 18 }, { wch: 18 }]
+    : [{ wch: 40 }, { wch: 8 }, { wch: 18 }, { wch: 18 }];
+  XLSX.utils.book_append_sheet(wb, ws, '国资报表');
+  XLSX.writeFile(wb, '国资报表_' + new Date().toISOString().slice(0, 10) + '.xlsx');
+  showInfoMsg('✅ 国资报表已导出');
+}
+
+function showInfoMsg(msg) {
+  const existing = document.getElementById('globalInfoMsg');
+  if (existing) existing.remove();
+  const div = document.createElement('div');
+  div.id = 'globalInfoMsg';
+  div.style.cssText = 'position:fixed; top:24px; right:24px; background:#48bb78; color:white; padding:12px 20px; border-radius:8px; box-shadow:0 4px 12px rgba(0,0,0,0.15); z-index:9999; font-weight:500;';
+  div.textContent = msg;
+  document.body.appendChild(div);
+  setTimeout(() => { if (div.parentNode) div.remove(); }, 3000);
+}
+function showErrorMsg(msg) {
+  const existing = document.getElementById('globalInfoMsg');
+  if (existing) existing.remove();
+  const div = document.createElement('div');
+  div.id = 'globalInfoMsg';
+  div.style.cssText = 'position:fixed; top:24px; right:24px; background:#e53e3e; color:white; padding:12px 20px; border-radius:8px; box-shadow:0 4px 12px rgba(0,0,0,0.15); z-index:9999; font-weight:500;';
+  div.textContent = msg;
+  document.body.appendChild(div);
+  setTimeout(() => { if (div.parentNode) div.remove(); }, 3000);
+}
+
+function updateProvisions() {
+  const arInput = document.getElementById('arProvision').value;
+  const otherInput = document.getElementById('otherReceivablesProvision').value;
+  const stSplitInput = document.getElementById('shortTermSplit').value;
+  provisions.ar = parseFloat(arInput.replace(/,/g, '')) || 0;
+  provisions.otherReceivables = parseFloat(otherInput.replace(/,/g, '')) || 0;
+  provisions.shortTermSplit = parseFloat((stSplitInput || '').replace(/,/g, '')) || 0;
+
+  // 如果勾选了"记住输入"，则持久化保存
+  if (document.getElementById('rememberProvisions').checked) {
+    saveProvisions();
+  }
+
+  // 检查分配金额之和是否与检测到的1231总额匹配
+  const sumCheck = document.getElementById('provisionSumCheck');
+  if (detectedBadDebtTotal > 0 && (provisions.ar > 0 || provisions.otherReceivables > 0)) {
+    const total = provisions.ar + provisions.otherReceivables;
+    const diff = total - detectedBadDebtTotal;
+    sumCheck.style.display = 'block';
+    if (Math.abs(diff) < 0.01) {
+      sumCheck.style.background = '#d4edda';
+      sumCheck.style.color = '#155724';
+      sumCheck.innerHTML = '✅ 分配金额合计 ' + formatNum(total) + ' 与坏账准备总额匹配';
+    } else {
+      sumCheck.style.background = '#f8d7da';
+      sumCheck.style.color = '#721c24';
+      sumCheck.innerHTML = '⚠️ 分配金额合计 ' + formatNum(total) + ' 与坏账准备总额 ' + formatNum(detectedBadDebtTotal) + ' 相差 ' + formatNum(diff);
+    }
+  } else {
+    sumCheck.style.display = 'none';
+  }
+}
+
+// ============== 历史记录（localStorage 持久化）==============
+const STORAGE_KEY = 'financial_tool_saved_inputs_v1';
+
+function saveProvisions() {
+  try {
+    const data = {
+      ar: document.getElementById('arProvision').value,
+      otherReceivables: document.getElementById('otherReceivablesProvision').value,
+      shortTermSplit: document.getElementById('shortTermSplit').value,
+      remember: true,
+      saveTime: new Date().toLocaleString('zh-CN')
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    updateRememberStatus('✅ 已保存到本机 (' + data.saveTime + ')');
+  } catch (e) {
+    updateRememberStatus('❌ 保存失败：' + e.message);
+  }
+}
+
+function loadProvisions() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch (e) {
+    return null;
+  }
+}
+
+function applySavedProvisions() {
+  const saved = loadProvisions();
+  if (!saved) return;
+  document.getElementById('arProvision').value = saved.ar || '';
+  document.getElementById('otherReceivablesProvision').value = saved.otherReceivables || '';
+  document.getElementById('shortTermSplit').value = saved.shortTermSplit || '';
+  document.getElementById('rememberProvisions').checked = true;
+  provisions.ar = parseFloat(String(saved.ar || '').replace(/,/g, '')) || 0;
+  provisions.otherReceivables = parseFloat(String(saved.otherReceivables || '').replace(/,/g, '')) || 0;
+  provisions.shortTermSplit = parseFloat(String(saved.shortTermSplit || '').replace(/,/g, '')) || 0;
+  updateRememberStatus('📂 已加载历史记录 (保存于 ' + (saved.saveTime || '') + ')');
+  updateProvisions();
+}
+
+function toggleRememberProvisions() {
+  const checked = document.getElementById('rememberProvisions').checked;
+  if (checked) {
+    saveProvisions();
+    updateRememberStatus('💾 记住输入已开启，未来输入会自动保存');
+  } else {
+    updateRememberStatus('⏸️ 记住输入已关闭');
+  }
+}
+
+function clearSavedProvisions() {
+  if (!confirm('确定要清除所有已保存的历史输入吗？\n（当前输入框的值不会被清空）')) return;
+  localStorage.removeItem(STORAGE_KEY);
+  document.getElementById('rememberProvisions').checked = false;
+  updateRememberStatus('🗑️ 已清除历史记录');
+}
+
+function updateRememberStatus(msg) {
+  const el = document.getElementById('rememberStatus');
+  if (el) el.textContent = msg;
+}
+
+// 自动检测1231坏账准备
+function detectBadDebtProvision(accounts) {
+  detectedBadDebtTotal = 0;
+  for (const acc of accounts) {
+    if (acc.code === '1231') {
+      detectedBadDebtTotal = Math.abs(acc.closingCredit - acc.closingDebit);
+      if (detectedBadDebtTotal === 0) {
+        detectedBadDebtTotal = Math.abs(acc.credit - acc.debit);
+      }
+      break;
+    }
+  }
+
+  const detectionDiv = document.getElementById('badDebtDetection');
+  const detectedSpan = document.getElementById('detectedBadDebt');
+  if (detectedBadDebtTotal > 0) {
+    detectionDiv.style.display = 'block';
+    detectedSpan.textContent = formatNum(detectedBadDebtTotal);
+  } else {
+    detectionDiv.style.display = 'none';
+  }
+}
+
+const COLUMN_OPTIONS = [
+  { key: 'code', label: '科目编码', keywords: ['编码','代码','编号','code'] },
+  { key: 'name', label: '科目名称', keywords: ['名称','科目','name'] },
+  { key: 'openingDebit', label: '期初借方', keywords: ['期初借','期初借方','opening debit'] },
+  { key: 'openingCredit', label: '期初贷方', keywords: ['期初贷','期初贷方','opening credit'] },
+  { key: 'openingBalance', label: '期初余额', keywords: ['期初余额','期初'] },
+  { key: 'debit', label: '本期借方/借方发生额', keywords: ['借方','本期借','借方发生','debit'] },
+  { key: 'credit', label: '本期贷方/贷方发生额', keywords: ['贷方','本期贷','贷方发生','credit'] },
+  { key: 'closingDebit', label: '期末借方余额', keywords: ['期末借','期末借方','closing debit','借方余额'] },
+  { key: 'closingCredit', label: '期末贷方余额', keywords: ['期末贷','期末贷方','closing credit','贷方余额'] },
+  { key: 'closingBalance', label: '期末余额（正数，自动判断方向）', keywords: ['期末余额','期末','closing'] }
+];
+
+// 根据科目编码自动判断正常余额方向
+// 返回: 'debit' 表示借方余额, 'credit' 表示贷方余额
+function getNormalBalanceDirection(code) {
+  const prefix = code.substring(0, 1);
+  const code4 = code.substring(0, 4);
+
+  // 资产类（1开头）：正常借方余额
+  // 但备抵科目如累计折旧(1602)、累计摊销(1702)、减值准备等为贷方
+  if (prefix === '1') {
+    // 备抵资产类科目
+    const contraAccounts = ['1602', '1603', '1702', '1703'];
+    if (contraAccounts.some(c => code4.startsWith(c))) {
+      return 'credit';
+    }
+    return 'debit';
+  }
+
+  // 负债类（2开头）：正常贷方余额
+  if (prefix === '2') {
+    return 'credit';
+  }
+
+  // 权益类（4开头）：正常贷方余额
+  if (prefix === '4') {
+    return 'credit';
+  }
+
+  // 成本类（5开头）：正常借方余额
+  if (prefix === '5') {
+    return 'debit';
+  }
+
+  // 损益类（6开头）
+  if (prefix === '6') {
+    const code4num = parseInt(code4);
+    // 收入类（6001-6301，含其他收益6115）：贷方余额
+    // 费用类（6401-6901）：借方余额
+    if (code4num >= 6001 && code4num <= 6301) {
+      return 'credit';
+    }
+    if (code4 === '6115') {
+      return 'credit';
+    }
+    return 'debit';
+  }
+
+  return 'debit';
+}
+
+const ACCOUNT_MAPPING = {
+  '1001': { name: '库存现金', type: 'asset', category: 'currentAsset', bsItem: 'cash' },
+  '1002': { name: '银行存款', type: 'asset', category: 'currentAsset', bsItem: 'cash' },
+  '1012': { name: '其他货币资金', type: 'asset', category: 'currentAsset', bsItem: 'cash' },
+  '1101': { name: '交易性金融资产', type: 'asset', category: 'currentAsset', bsItem: 'tradingFinancialAssets' },
+  '1121': { name: '应收票据', type: 'asset', category: 'currentAsset', bsItem: 'notesReceivable' },
+  '1122': { name: '应收账款', type: 'asset', category: 'currentAsset', bsItem: 'accountsReceivable' },
+  '1123': { name: '预付款项', type: 'asset', category: 'currentAsset', bsItem: 'prepayments' },
+  '1131': { name: '应收股利', type: 'asset', category: 'currentAsset', bsItem: 'otherReceivables' },
+  '1132': { name: '应收利息', type: 'asset', category: 'currentAsset', bsItem: 'otherReceivables' }, // 应收利息归入其他应收款
+  '1221': { name: '其他应收款', type: 'asset', category: 'currentAsset', bsItem: 'otherReceivables' },
+  '1231': { name: '坏账准备', type: 'skip', category: 'skip', bsItem: null }, // 不自动冲减，由用户在调整项中分配
+  '1401': { name: '材料采购', type: 'asset', category: 'currentAsset', bsItem: null },
+  '1402': { name: '在途物资', type: 'asset', category: 'currentAsset', bsItem: null },
+  '1403': { name: '原材料', type: 'asset', category: 'currentAsset', bsItem: 'inventory' },
+  '1404': { name: '材料成本差异', type: 'asset', category: 'currentAsset', bsItem: null },
+  '1405': { name: '库存商品', type: 'asset', category: 'currentAsset', bsItem: 'inventory' },
+  '1406': { name: '发出商品', type: 'asset', category: 'currentAsset', bsItem: null },
+  '1407': { name: '发出商品', type: 'asset', category: 'currentAsset', bsItem: null },
+  '1408': { name: '委托加工物资', type: 'asset', category: 'currentAsset', bsItem: null },
+  '1411': { name: '周转材料', type: 'asset', category: 'currentAsset', bsItem: 'inventory' },
+  '1412': { name: '委托加工物资', type: 'asset', category: 'currentAsset', bsItem: 'inventory' },
+  '1421': { name: '消耗性生物资产', type: 'asset', category: 'currentAsset', bsItem: null },
+  '1471': { name: '存货跌价准备', type: 'asset', category: 'currentAsset', bsItem: null, contra: true },
+  '1472': { name: '合同资产', type: 'asset', category: 'currentAsset', bsItem: 'contractAssets' },
+  '1473': { name: '合同资产减值准备', type: 'asset', category: 'currentAsset', bsItem: 'contractAssets', contra: true },
+  '1481': { name: '持有待售资产', type: 'asset', category: 'currentAsset', bsItem: 'heldForSaleAssets' },
+  '1482': { name: '持有待售资产减值准备', type: 'asset', category: 'currentAsset', bsItem: 'heldForSaleAssets', contra: true },
+  '1501': { name: '债权投资', type: 'asset', category: 'nonCurrentAsset', bsItem: 'heldToMaturity' },
+  '1502': { name: '债权投资减值准备', type: 'asset', category: 'nonCurrentAsset', bsItem: 'heldToMaturity', contra: true },
+  '1507': { name: '其他债权投资', type: 'asset', category: 'nonCurrentAsset', bsItem: 'otherDebtInvestments' },
+  '1508': { name: '其他权益工具投资', type: 'asset', category: 'nonCurrentAsset', bsItem: 'otherEquityInvestments' },
+  '1509': { name: '其他非流动金融资产', type: 'asset', category: 'nonCurrentAsset', bsItem: 'otherNonCurrentFinAssets' },
+  '1510': { name: '长期股权投资', type: 'asset', category: 'nonCurrentAsset', bsItem: 'longTermInvestments' },
+  '1511': { name: '长期股权投资减值准备', type: 'asset', category: 'nonCurrentAsset', bsItem: 'longTermInvestments', contra: true },
+  '1522': { name: '投资性房地产', type: 'asset', category: 'nonCurrentAsset', bsItem: 'investmentProperty' },
+  '1523': { name: '投资性房地产减值准备', type: 'asset', category: 'nonCurrentAsset', bsItem: 'investmentProperty', contra: true },
+  '1524': { name: '投资性房地产累计折旧', type: 'asset', category: 'nonCurrentAsset', bsItem: 'investmentProperty', contra: true },
+  '1525': { name: '投资性房地产累计摊销', type: 'asset', category: 'nonCurrentAsset', bsItem: 'investmentProperty', contra: true },
+  '1526': { name: '长期应收款', type: 'asset', category: 'nonCurrentAsset', bsItem: 'longTermReceivables' },
+  '1607': { name: '工程物资减值准备', type: 'asset', category: 'nonCurrentAsset', bsItem: 'constructionInProgress', contra: true },
+  '1608': { name: '在建工程减值准备', type: 'asset', category: 'nonCurrentAsset', bsItem: 'constructionInProgress', contra: true },
+  '1625': { name: '使用权资产', type: 'asset', category: 'nonCurrentAsset', bsItem: 'rightOfUseAssets' },
+  '1626': { name: '使用权资产累计折旧', type: 'asset', category: 'nonCurrentAsset', bsItem: 'rightOfUseAssets', contra: true },
+  '1627': { name: '使用权资产减值准备', type: 'asset', category: 'nonCurrentAsset', bsItem: 'rightOfUseAssets', contra: true },
+  '1601': { name: '固定资产', type: 'asset', category: 'nonCurrentAsset', bsItem: 'fixedAssets' },
+  '1602': { name: '累计折旧', type: 'asset', category: 'nonCurrentAsset', bsItem: 'fixedAssets', contra: true },
+  '1603': { name: '固定资产减值准备', type: 'asset', category: 'nonCurrentAsset', bsItem: 'fixedAssets', contra: true },
+  '1604': { name: '在建工程', type: 'asset', category: 'nonCurrentAsset', bsItem: 'constructionInProgress' },
+  '1605': { name: '工程物资', type: 'asset', category: 'nonCurrentAsset', bsItem: 'constructionInProgress' },
+  '1606': { name: '固定资产清理', type: 'asset', category: 'nonCurrentAsset', bsItem: 'fixedAssets' },
+  '1701': { name: '无形资产', type: 'asset', category: 'nonCurrentAsset', bsItem: 'intangibleAssets' },
+  '1702': { name: '累计摊销', type: 'asset', category: 'nonCurrentAsset', bsItem: 'intangibleAssets', contra: true },
+  '1703': { name: '无形资产减值准备', type: 'asset', category: 'nonCurrentAsset', bsItem: 'intangibleAssets', contra: true },
+  '1711': { name: '商誉', type: 'asset', category: 'nonCurrentAsset', bsItem: 'goodwill' },
+  '1801': { name: '长期待摊费用', type: 'asset', category: 'nonCurrentAsset', bsItem: 'deferredExpenses' },
+  '1811': { name: '递延所得税资产', type: 'asset', category: 'nonCurrentAsset', bsItem: 'deferredTaxAssets' },
+
+  '2001': { name: '短期借款', type: 'liability', category: 'currentLiability', bsItem: 'shortTermBorrowings' },
+  '2201': { name: '应付票据', type: 'liability', category: 'currentLiability', bsItem: 'notesPayable' },
+  '2202': { name: '应付账款', type: 'liability', category: 'currentLiability', bsItem: 'accountsPayable' },
+  '2203': { name: '预收账款', type: 'liability', category: 'currentLiability', bsItem: 'advances' },
+  '2204': { name: '合同负债', type: 'liability', category: 'currentLiability', bsItem: 'contractLiabilities' },
+  '2211': { name: '应付职工薪酬', type: 'liability', category: 'currentLiability', bsItem: 'employeePayables' },
+  '2221': { name: '应交税费', type: 'liability', category: 'currentLiability', bsItem: 'taxPayables' },
+  '2231': { name: '应付利息', type: 'liability', category: 'currentLiability', bsItem: 'otherCurrentLiabilities' },
+  '2232': { name: '应付股利', type: 'liability', category: 'nonCurrentLiability', bsItem: 'otherNonCurrentLiabilities' },
+  '2241': { name: '其他应付款', type: 'liability', category: 'currentLiability', bsItem: 'otherPayables' },
+  '2401': { name: '递延收益', type: 'liability', category: 'currentLiability', bsItem: 'deferredIncomeNonCurrent' },
+  '2501': { name: '长期借款', type: 'liability', category: 'nonCurrentLiability', bsItem: 'longTermBorrowings' },
+  '2502': { name: '应付债券', type: 'liability', category: 'nonCurrentLiability', bsItem: 'bondsPayable' },
+  '2503': { name: '租赁负债', type: 'liability', category: 'nonCurrentLiability', bsItem: 'leaseLiabilities' },
+  '2601': { name: '长期应付款', type: 'liability', category: 'nonCurrentLiability', bsItem: 'longTermPayables' },
+  '2602': { name: '长期应付职工薪酬', type: 'liability', category: 'nonCurrentLiability', bsItem: 'employeePayablesNonCurrent' },
+  '2701': { name: '长期应付款', type: 'liability', category: 'nonCurrentLiability', bsItem: 'longTermPayables' },
+  '2711': { name: '专项应付款', type: 'liability', category: 'nonCurrentLiability', bsItem: 'longTermPayables' },
+  '2801': { name: '预计负债', type: 'liability', category: 'nonCurrentLiability', bsItem: 'provisions' },
+  '2901': { name: '递延所得税负债', type: 'liability', category: 'nonCurrentLiability', bsItem: 'deferredTaxLiabilities' },
+  '2902': { name: '一年内到期的长期借款', type: 'liability', category: 'currentLiability', bsItem: 'nonCurrentDueWithinYearL' },
+  '2903': { name: '一年内到期的应付债券', type: 'liability', category: 'currentLiability', bsItem: 'nonCurrentDueWithinYearL' },
+
+  '4001': { name: '实收资本', type: 'equity', category: 'equity', bsItem: 'shareCapital' },
+  '4002': { name: '资本公积', type: 'equity', category: 'equity', bsItem: 'capitalReserve' },
+  '4003': { name: '其他综合收益', type: 'equity', category: 'equity', bsItem: 'otherComprehensiveIncome' },
+  '4101': { name: '盈余公积', type: 'equity', category: 'equity', bsItem: 'surplusReserve' },
+  '4103': { name: '本年利润', type: 'equity', category: 'equity', bsItem: 'retainedEarnings' },
+  '4104': { name: '利润分配', type: 'equity', category: 'equity', bsItem: 'retainedEarnings' },
+  '4201': { name: '库存股', type: 'equity', category: 'equity', bsItem: 'shareCapital', contra: true },
+  '4301': { name: '专项储备', type: 'equity', category: 'equity', bsItem: 'surplusReserve' },
+
+  '5001': { name: '生产成本', type: 'cost', category: 'currentAsset', bsItem: null },
+  '5101': { name: '制造费用', type: 'cost', category: 'currentAsset', bsItem: null },
+  '5201': { name: '劳务成本', type: 'cost', category: 'currentAsset', bsItem: null },
+  '5301': { name: '研发支出', type: 'cost', category: 'nonCurrentAsset', bsItem: 'constructionInProgress' },
+
+  '6001': { name: '主营业务收入', type: 'revenue', category: 'income', isItem: true, itemKey: 'revenue' },
+  '6051': { name: '其他业务收入', type: 'revenue', category: 'income', isItem: true, itemKey: 'otherRevenue' },
+  '6011': { name: '利息收入', type: 'revenue', category: 'income', isItem: true, itemKey: 'interestIncome' },
+  '6301': { name: '营业外收入', type: 'revenue', category: 'income', isItem: true, itemKey: 'nonOperatingIncome' },
+  '6401': { name: '主营业务成本', type: 'expense', category: 'income', isItem: true, itemKey: 'cost' },
+  '6402': { name: '其他业务成本', type: 'expense', category: 'income', isItem: true, itemKey: 'otherCost' },
+  '6403': { name: '税金及附加', type: 'expense', category: 'income', isItem: true, itemKey: 'taxSurcharges' },
+  '6405': { name: '税金及附加', type: 'expense', category: 'income', isItem: true, itemKey: 'taxSurcharges' },
+  '6601': { name: '销售费用', type: 'expense', category: 'income', isItem: true, itemKey: 'sellingExpenses' },
+  '6602': { name: '管理费用', type: 'expense', category: 'income', isItem: true, itemKey: 'adminExpenses' },
+  '6603': { name: '财务费用', type: 'expense', category: 'income', isItem: true, itemKey: 'financeExpenses' },
+  '6604': { name: '研发费用', type: 'expense', category: 'income', isItem: true, itemKey: 'rdExpenses' },
+  '6101': { name: '公允价值变动损益', type: 'income_item', category: 'income', isItem: true, itemKey: 'fairValueChange' },
+  '6111': { name: '投资收益', type: 'income_item', category: 'income', isItem: true, itemKey: 'investmentIncome' },
+  '6113': { name: '其他收益', type: 'income_item', category: 'income', isItem: true, itemKey: 'otherIncome' },
+  '6115': { name: '其他收益', type: 'income_item', category: 'income', isItem: true, itemKey: 'otherIncome' },
+  '6701': { name: '资产减值损失', type: 'income_item', category: 'income', isItem: true, itemKey: 'assetImpairment' },
+  '6711': { name: '营业外支出', type: 'expense', category: 'income', isItem: true, itemKey: 'nonOperatingExpenses' },
+  '6801': { name: '所得税费用', type: 'expense', category: 'income', isItem: true, itemKey: 'incomeTax' },
+  '6901': { name: '以前年度损益调整', type: 'income_item', category: 'income', isItem: true, itemKey: 'priorYearAdjustment' }
+};
+
+// 资产负债表行定义（参照图片格式）
+const BS_LEFT_ROWS = [
+  { type: 'section', label: '流动资产：' },
+  { type: 'item', key: 'cash', label: '货币资金' },
+  { type: 'item', key: 'clearingDeposits', label: '△结算备付金' },
+  { type: 'item', key: 'loansToOthers', label: '△拆出资金' },
+  { type: 'item', key: 'tradingFinancialAssets', label: '☆交易性金融资产' },
+  { type: 'item', key: 'fvThroughPnl', label: '☆以公允价值计量且其变动计入当期损益的金融资产' },
+  { type: 'item', key: 'derivativeAssets', label: '衍生金融资产' },
+  { type: 'item', key: 'notesReceivable', label: '应收票据' },
+  { type: 'item', key: 'accountsReceivable', label: '应收账款' },
+  { type: 'item', key: 'receivablesFinancing', label: '☆应收款项融资' },
+  { type: 'item', key: 'prepayments', label: '预付款项' },
+  { type: 'item', key: 'premiumsReceivable', label: '△应收保费' },
+  { type: 'item', key: 'reinsuranceReceivable', label: '△应收分保账款' },
+  { type: 'item', key: 'reinsuranceReserve', label: '△应收分保合同准备金' },
+  { type: 'item', key: 'otherReceivables', label: '其他应收款' },
+  { type: 'sub', label: '其中：应收股利' },
+  { type: 'item', key: 'reverseRepoAssets', label: '△买入返售金融资产' },
+  { type: 'item', key: 'inventory', label: '存货' },
+  { type: 'sub', key: 'rawMaterials', label: '其中：原材料' },
+  { type: 'sub', key: 'finishedGoods', label: '库存商品(产成品)' },
+  { type: 'item', key: 'contractAssets', label: '☆合同资产' },
+  { type: 'item', key: 'heldForSaleAssets', label: '持有待售资产' },
+  { type: 'item', key: 'nonCurrentDueWithinYear', label: '一年内到期的非流动资产' },
+  { type: 'item', key: 'otherCurrentAssets', label: '其他流动资产' },
+  { type: 'subtotal', key: 'currentAssetTotal', label: '流动资产合计' },
+
+  { type: 'section', label: '非流动资产：' },
+  { type: 'item', key: 'loansAndAdvances', label: '△发放贷款和垫款' },
+  { type: 'item', key: 'debtInvestments', label: '☆债权投资' },
+  { type: 'item', key: 'availableForSale', label: '☆可供出售金融资产' },
+  { type: 'item', key: 'otherDebtInvestments', label: '☆其他债权投资' },
+  { type: 'item', key: 'heldToMaturity', label: '持有至到期投资' },
+  { type: 'item', key: 'longTermReceivables', label: '长期应收款' },
+  { type: 'item', key: 'longTermInvestments', label: '长期股权投资' },
+  { type: 'item', key: 'otherEquityInvestments', label: '☆其他权益工具投资' },
+  { type: 'item', key: 'otherNonCurrentFinAssets', label: '☆其他非流动金融资产' },
+  { type: 'item', key: 'investmentProperty', label: '投资性房地产' },
+  { type: 'item', key: 'fixedAssets', label: '固定资产' },
+  { type: 'sub', label: '其中：固定资产原价' },
+  { type: 'sub', label: '累计折旧' },
+  { type: 'sub', label: '固定资产减值准备' },
+  { type: 'item', key: 'constructionInProgress', label: '在建工程' },
+  { type: 'item', key: 'productiveBiologicalAssets', label: '生产性生物资产' },
+  { type: 'item', key: 'oilGasAssets', label: '油气资产' },
+  { type: 'item', key: 'rightOfUseAssets', label: '☆使用权资产' },
+  { type: 'item', key: 'intangibleAssets', label: '无形资产' },
+  { type: 'item', key: 'developmentExpenditure', label: '开发支出' },
+  { type: 'item', key: 'goodwill', label: '商誉' },
+  { type: 'item', key: 'deferredExpenses', label: '长期待摊费用' },
+  { type: 'item', key: 'deferredTaxAssets', label: '递延所得税资产' },
+  { type: 'item', key: 'otherNonCurrentAssets', label: '其他非流动资产' },
+  { type: 'subtotal', key: 'nonCurrentAssetTotal', label: '非流动资产合计' },
+
+  { type: 'total', key: 'totalAssets', label: '资 产 总 计' }
+];
+
+const BS_RIGHT_ROWS = [
+  { type: 'section', label: '流动负债：' },
+  { type: 'item', key: 'shortTermBorrowings', label: '短期借款' },
+  { type: 'item', key: 'centralBankBorrowings', label: '△向中央银行借款' },
+  { type: 'item', key: 'borrowingsFromOthers', label: '△拆入资金' },
+  { type: 'item', key: 'tradingFinancialLiabilities', label: '☆交易性金融负债' },
+  { type: 'item', key: 'fvThroughPnlLiab', label: '☆以公允价值计量且其变动计入当期损益的金融负债' },
+  { type: 'item', key: 'derivativeLiabilities', label: '衍生金融负债' },
+  { type: 'item', key: 'notesPayable', label: '应付票据' },
+  { type: 'item', key: 'accountsPayable', label: '应付账款' },
+  { type: 'item', key: 'advances', label: '预收款项' },
+  { type: 'item', key: 'contractLiabilities', label: '☆合同负债' },
+  { type: 'item', key: 'sellRepo', label: '△卖出回购金融资产款' },
+  { type: 'item', key: 'depositsAndInterbank', label: '△吸收存款及同业存放' },
+  { type: 'item', key: 'agencySecurities', label: '△代理买卖证券款' },
+  { type: 'item', key: 'underwritingSecurities', label: '△代理承销证券款' },
+  { type: 'item', key: 'employeePayables', label: '应付职工薪酬' },
+  { type: 'sub', label: '其中：应付工资' },
+  { type: 'sub', label: '应付福利费' },
+  { type: 'sub', label: '#其中：职工奖励及福利基金' },
+  { type: 'item', key: 'taxPayables', label: '应交税费' },
+  { type: 'sub', label: '其中：应交税金' },
+  { type: 'item', key: 'otherPayables', label: '其他应付款' },
+  { type: 'item', key: 'feesAndCommissions', label: '△应付手续费及佣金' },
+  { type: 'item', key: 'reinsurancePayable', label: '△应付分保账款' },
+  { type: 'item', key: 'heldForSaleLiabilities', label: '持有待售负债' },
+  { type: 'item', key: 'nonCurrentDueWithinYearL', label: '一年内到期的非流动负债' },
+  { type: 'item', key: 'otherCurrentLiabilities', label: '其他流动负债' },
+  { type: 'subtotal', key: 'currentLiabilityTotal', label: '流动负债合计' },
+
+  { type: 'section', label: '非流动负债：' },
+  { type: 'item', key: 'insuranceContractReserve', label: '△保险合同准备金' },
+  { type: 'item', key: 'longTermBorrowings', label: '长期借款' },
+  { type: 'item', key: 'bondsPayable', label: '应付债券' },
+  { type: 'sub', label: '其中：优先股' },
+  { type: 'sub', label: '永续债' },
+  { type: 'item', key: 'leaseLiabilities', label: '☆租赁负债' },
+  { type: 'item', key: 'longTermPayables', label: '长期应付款' },
+  { type: 'sub', label: '（专项应付）' },
+  { type: 'item', key: 'employeePayablesNonCurrent', label: '长期应付职工薪酬' },
+  { type: 'item', key: 'provisions', label: '预计负债' },
+  { type: 'item', key: 'deferredIncomeNonCurrent', label: '递延收益' },
+  { type: 'item', key: 'deferredTaxLiabilities', label: '递延所得税负债' },
+  { type: 'item', key: 'otherNonCurrentLiabilities', label: '其他非流动负债' },
+  { type: 'subtotal', key: 'nonCurrentLiabilityTotal', label: '非流动负债合计' },
+
+  { type: 'subtotal', key: 'totalLiabilities', label: '负 债 合 计' },
+
+  { type: 'section', label: '所有者权益（或股东权益）：' },
+  { type: 'item', key: 'shareCapital', label: '实收资本（或股本）' },
+  { type: 'sub', label: '国家资本' },
+  { type: 'sub', label: '国有法人资本' },
+  { type: 'sub', label: '集体资本' },
+  { type: 'sub', label: '民营资本' },
+  { type: 'sub', label: '外商资本' },
+  { type: 'sub', label: '#减：已归还投资' },
+  { type: 'sub', label: '实收资本（或股本）净额' },
+  { type: 'item', key: 'otherEquityInstruments', label: '其他权益工具' },
+  { type: 'sub', label: '其中：优先股' },
+  { type: 'sub', label: '永续债' },
+  { type: 'item', key: 'capitalReserve', label: '资本公积' },
+  { type: 'sub', label: '减：库存股' },
+  { type: 'item', key: 'otherComprehensiveIncome', label: '其他综合收益' },
+  { type: 'sub', label: '其中：外币报表折算差额' },
+  { type: 'item', key: 'specialReserve', label: '专项储备' },
+  { type: 'item', key: 'surplusReserve', label: '盈余公积' },
+  { type: 'sub', label: '其中：法定公积金' },
+  { type: 'sub', label: '任意公积金' },
+  { type: 'sub', label: '#储备基金' },
+  { type: 'sub', label: '#企业发展基金' },
+  { type: 'sub', label: '#利润归还投资' },
+  { type: 'item', key: 'generalRiskReserve', label: '△一般风险准备' },
+  { type: 'item', key: 'retainedEarnings', label: '未分配利润' },
+  { type: 'subtotal', key: 'totalEquityParent', label: '归属于母公司所有者权益（或股东权益）合计' },
+  { type: 'item', key: 'minorityInterests', label: '*少数股东权益' },
+  { type: 'subtotal', key: 'totalEquity', label: '所有者权益（或股东权益）合计' },
+
+  { type: 'total', key: 'totalLiabilitiesAndEquity', label: '负债和所有者权益（或股东权益）总计' }
+];
+
+// 利润表行定义（参照图片格式）
+const IS_ROWS = [
+  { type: 'section', label: '一、营业总收入' },
+  { type: 'item', key: 'revenue', label: '其中：主营业务收入' },
+  { type: 'item', key: 'otherRevenue', label: '其他业务收入' },
+  { type: 'item', key: 'interestIncome', label: '△利息收入' },
+  { type: 'item', key: 'earnedPremium', label: '△已赚保费' },
+  { type: 'item', key: 'feeIncome', label: '△手续费及佣金收入' },
+  { type: 'subtotal', key: 'totalOperatingRevenue', label: '营业总收入' },
+
+  { type: 'section', label: '二、营业总成本' },
+  { type: 'item', key: 'cost', label: '其中：主营业务成本' },
+  { type: 'item', key: 'otherCost', label: '其他业务成本' },
+  { type: 'item', key: 'interestExpense', label: '△利息支出' },
+  { type: 'item', key: 'feeExpense', label: '△手续费及佣金支出' },
+  { type: 'item', key: 'surrenderCharges', label: '△退保金' },
+  { type: 'item', key: 'claimPayments', label: '△赔付支出净额' },
+  { type: 'item', key: 'insuranceReserveNet', label: '△提取保险责任准备金净额' },
+  { type: 'item', key: 'policyDividends', label: '△保单红利支出' },
+  { type: 'item', key: 'reinsuranceExpense', label: '△分保费用' },
+  { type: 'item', key: 'taxSurcharges', label: '税金及附加' },
+  { type: 'item', key: 'sellingExpenses', label: '销售费用' },
+  { type: 'item', key: 'adminExpenses', label: '管理费用' },
+  { type: 'item', key: 'rdExpenses', label: '研发费用' },
+  { type: 'item', key: 'financeExpenses', label: '财务费用' },
+  { type: 'sub', label: '其中：利息费用' },
+  { type: 'sub', label: '利息收入' },
+  { type: 'sub', label: '汇兑净损失（净收益以"-"号填列）' },
+  { type: 'item', key: 'otherIncome', label: '加：其他收益' },
+  { type: 'subtotal', key: 'totalOperatingCost', label: '营业总成本' },
+
+  { type: 'section', label: '' },
+  { type: 'item', key: 'investmentIncome', label: '投资收益（损失以"-"号填列）' },
+  { type: 'sub', label: '其中：对联营企业和合营企业的投资收益' },
+  { type: 'item', key: 'amortizedCostIncome', label: '☆以摊余成本计量的金融资产终止确认收益（损失以"-"号填列）' },
+  { type: 'item', key: 'exchangeIncome', label: '△汇兑收益（损失以"-"号填列）' },
+  { type: 'item', key: 'netExposureHedge', label: '☆净敞口套期收益（损失以"-"号填列）' },
+  { type: 'item', key: 'fairValueChange', label: '公允价值变动收益（损失以"-"号填列）' },
+  { type: 'item', key: 'creditImpairment', label: '信用减值损失（损失以"-"号填列）' },
+  { type: 'item', key: 'assetImpairment', label: '资产减值损失（损失以"-"号填列）' },
+  { type: 'item', key: 'assetDisposalIncome', label: '资产处置收益（损失以"-"号填列）' },
+  { type: 'calc', key: 'operatingProfit', label: '三、营业利润（亏损以"-"号填列）' },
+
+  { type: 'item', key: 'nonOperatingIncome', label: '加：营业外收入' },
+  { type: 'sub', label: '其中：政府补助' },
+  { type: 'item', key: 'nonOperatingExpenses', label: '减：营业外支出' },
+  { type: 'calc', key: 'totalProfit', label: '四、利润总额（亏损总额以"-"号填列）' },
+  { type: 'item', key: 'incomeTax', label: '减：所得税费用' },
+  { type: 'calc', key: 'netProfit', label: '五、净利润（净亏损以"-"号填列）' },
+
+  { type: 'section', label: '（一）按所有权归属分类' },
+  { type: 'item', key: 'netProfitParent', label: '归属于母公司所有者的净利润' },
+  { type: 'item', key: 'minorityProfit', label: '*少数股东损益' },
+
+  { type: 'section', label: '（二）按经营持续性分类' },
+  { type: 'item', key: 'continuingOperations', label: '持续经营净利润（净亏损以"-"号填列）' },
+  { type: 'item', key: 'discontinuedOperations', label: '终止经营净利润（净亏损以"-"号填列）' },
+
+  { type: 'section', label: '六、其他综合收益的税后净额' },
+  { type: 'item', key: 'otherComprehensiveIncomeParent', label: '归属于母公司所有者的其他综合收益的税后净额' },
+  { type: 'section', label: '（一）不能重分类进损益的其他综合收益' },
+  { type: 'sub', label: '1.重新计量设定受益计划变动额' },
+  { type: 'sub', label: '2.权益法下不能转损益的其他综合收益' },
+  { type: 'sub', label: '☆3.其他权益工具投资公允价值变动' },
+  { type: 'sub', label: '☆4.企业自身信用风险公允价值变动' },
+  { type: 'sub', label: '5.其他' },
+  { type: 'section', label: '（二）将重分类进损益的其他综合收益' },
+  { type: 'sub', label: '1.权益法下可转损益的其他综合收益' },
+  { type: 'sub', label: '☆2.其他债权投资公允价值变动' },
+  { type: 'sub', label: '3.可供出售金融资产公允价值变动损益' },
+  { type: 'sub', label: '☆4.金融资产重分类计入其他综合收益的金额' },
+  { type: 'sub', label: '5.持有至到期投资重分类为可供出售金融资产损益' },
+  { type: 'sub', label: '☆6.其他债权投资信用减值准备' },
+  { type: 'sub', label: '7.现金流量套期储备（现金流量套期损益的有效部分）' },
+  { type: 'sub', label: '8.外币财务报表折算差额' },
+  { type: 'sub', label: '9.其他' },
+  { type: 'item', key: 'otherComprehensiveIncomeMinority', label: '*归属于少数股东的其他综合收益的税后净额' },
+
+  { type: 'calc', key: 'totalComprehensiveIncome', label: '七、综合收益总额' },
+  { type: 'item', key: 'totalComprehensiveIncomeParent', label: '归属于母公司所有者的综合收益总额' },
+  { type: 'item', key: 'totalComprehensiveIncomeMinority', label: '*归属于少数股东的综合收益总额' },
+
+  { type: 'section', label: '八、每股收益：' },
+  { type: 'sub', label: '基本每股收益' },
+  { type: 'sub', label: '稀释每股收益' }
+];
+
+function init() {
+  const uploadArea = document.getElementById('uploadArea');
+  const fileInput = document.getElementById('fileInput');
+
+  uploadArea.addEventListener('click', () => fileInput.click());
+  uploadArea.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    uploadArea.classList.add('dragover');
+  });
+  uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('dragover'));
+  uploadArea.addEventListener('drop', (e) => {
+    e.preventDefault();
+    uploadArea.classList.remove('dragover');
+    if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+  });
+  fileInput.addEventListener('change', (e) => {
+    if (e.target.files.length) handleFile(e.target.files[0]);
+  });
+}
+
+function handleFile(file) {
+  document.getElementById('uploadArea').innerHTML = '<div class="loading"></div><p style="margin-top:20px;">正在解析文件：' + file.name + '</p>';
+
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const data = new Uint8Array(e.target.result);
+      const workbook = XLSX.read(data, { type: 'array' });
+      const sheetName = workbook.SheetNames[0];
+      const sheet = workbook.Sheets[sheetName];
+      const json = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+
+      if (json.length < 2) {
+        showError('文件内容为空或格式不正确');
+        resetUploadArea();
+        return;
+      }
+
+      headers = json[0].map((h, i) => String(h).trim());
+      rawData = json.slice(1).filter(row => row.some(cell => cell !== '' && cell !== null));
+
+      if (rawData.length === 0) {
+        showError('未找到有效数据行');
+        resetUploadArea();
+        return;
+      }
+
+      autoDetectColumns();
+      showStep2();
+    } catch (err) {
+      console.error(err);
+      showError('文件解析失败：' + err.message);
+      resetUploadArea();
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function resetUploadArea() {
+  const uploadArea = document.getElementById('uploadArea');
+  uploadArea.innerHTML = '<div class="upload-icon">📂</div><p><strong>点击选择</strong> 或 <strong>拖拽</strong> Excel文件到此处</p><p class="hint">支持 .xlsx / .xls / .csv 格式</p><input type="file" id="fileInput" accept=".xlsx,.xls,.csv">';
+  document.getElementById('fileInput').addEventListener('click', () => document.getElementById('fileInput').click());
+  document.getElementById('fileInput').addEventListener('change', (e) => {
+    if (e.target.files.length) handleFile(e.target.files[0]);
+  });
+  attachUploadEvents();
+}
+
+function attachUploadEvents() {
+  const uploadArea = document.getElementById('uploadArea');
+  const fileInput = document.getElementById('fileInput');
+  uploadArea.addEventListener('click', () => fileInput.click());
+  uploadArea.addEventListener('dragover', (e) => { e.preventDefault(); uploadArea.classList.add('dragover'); });
+  uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('dragover'));
+  uploadArea.addEventListener('drop', (e) => {
+    e.preventDefault();
+    uploadArea.classList.remove('dragover');
+    if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+  });
+  fileInput.addEventListener('change', (e) => {
+    if (e.target.files.length) handleFile(e.target.files[0]);
+  });
+}
+
+function autoDetectColumns() {
+  mapping = {};
+  headers.forEach((header, index) => {
+    const lower = String(header).toLowerCase();
+    for (const col of COLUMN_OPTIONS) {
+      if (col.keywords.some(kw => lower.includes(kw.toLowerCase()))) {
+        mapping[col.key] = index;
+        break;
+      }
+    }
+  });
+}
+
+function showStep2() {
+  document.getElementById('step1').style.display = 'none';
+  document.getElementById('step2').style.display = 'block';
+  document.getElementById('step-ind-1').classList.remove('active');
+  document.getElementById('step-ind-1').classList.add('done');
+  document.getElementById('step-ind-2').classList.add('active');
+
+  // 自动加载历史保存的输入（如果有）
+  applySavedProvisions();
+
+  document.getElementById('dataInfo').innerHTML =
+    '<div class="info-msg">📊 已成功解析数据，共 <strong>' + rawData.length + '</strong> 条记录，<strong>' + headers.length + '</strong> 列</div>';
+
+  const previewRows = Math.min(10, rawData.length);
+  let html = '<table><thead><tr><th>#</th>';
+  headers.forEach(h => html += '<th>' + h + '</th>');
+  html += '</tr></thead><tbody>';
+  for (let i = 0; i < previewRows; i++) {
+    html += '<tr><td>' + (i + 1) + '</td>';
+    rawData[i].forEach((cell, j) => {
+      let val = cell === null || cell === undefined ? '' : cell;
+      if (typeof val === 'number') {
+        html += '<td class="num">' + formatNum(val) + '</td>';
+      } else {
+        html += '<td>' + val + '</td>';
+      }
+    });
+    html += '</tr>';
+  }
+  if (rawData.length > previewRows) {
+    html += '<tr><td colspan="' + (headers.length + 1) + '" style="text-align:center; color:#a0aec0; padding:8px;">... 还有 ' + (rawData.length - previewRows) + ' 行数据</td></tr>';
+  }
+  html += '</tbody></table>';
+  document.getElementById('dataPreview').innerHTML = html;
+
+  renderColumnMapping();
+
+  // 尝试自动检测1231坏账准备
+  try {
+    const accounts = parseAccountData();
+    detectBadDebtProvision(accounts);
+  } catch(e) {
+    // 列映射还未完成，忽略
+  }
+}
+
+function renderColumnMapping() {
+  const container = document.getElementById('columnMapping');
+  container.innerHTML = '';
+
+  // 必填列
+  const requiredColumns = [
+    { key: 'code', label: '科目编码', required: true },
+    { key: 'name', label: '科目名称', required: true }
+  ];
+
+  // 期末余额列（三选一必填）
+  const balanceColumns = [
+    { key: 'closingBalance', label: '期末余额', required: true, hint: '（正数，系统自动判断借贷方向）' },
+    { key: 'closingDebit', label: '期末借方余额', required: false, hint: '（如有则使用，无需判断方向）' },
+    { key: 'closingCredit', label: '期末贷方余额', required: false, hint: '（如有则使用，无需判断方向）' }
+  ];
+
+  // 可选列
+  const optionalColumns = [
+    { key: 'debit', label: '本期借方发生额', required: false },
+    { key: 'credit', label: '本期贷方发生额', required: false },
+    { key: 'openingDebit', label: '期初借方余额', required: false },
+    { key: 'openingCredit', label: '期初贷方余额', required: false }
+  ];
+
+  // 渲染必填列
+  const requiredDiv = document.createElement('div');
+  requiredDiv.innerHTML = '<h4 style="color:#2d3748; margin-bottom:12px;">必填列</h4>';
+  requiredColumns.forEach(col => {
+    const currentIdx = mapping[col.key] !== undefined ? mapping[col.key] : -1;
+    let options = '<option value="-1">-- 请选择 --</option>';
+    headers.forEach((h, idx) => {
+      const selected = idx === currentIdx ? 'selected' : '';
+      options += '<option value="' + idx + '" ' + selected + '>' + h + '</option>';
+    });
+    requiredDiv.innerHTML +=
+      '<div class="mapping-item">' +
+        '<label>' + col.label + (col.required ? ' *' : '') + '</label>' +
+        '<select id="mapping_' + col.key + '" onchange="updateMapping(\'' + col.key + '\', this.value)">' +
+        options + '</select>' +
+      '</div>';
+  });
+  container.appendChild(requiredDiv);
+
+  // 渲染期末余额列
+  const balanceDiv = document.createElement('div');
+  balanceDiv.innerHTML = '<h4 style="color:#2d3748; margin:16px 0 12px;">期末余额（三选一必填）</h4>';
+  balanceDiv.innerHTML += '<p style="color:#718096; font-size:0.85em; margin-bottom:12px;">如果科目余额表有"期末借方"和"期末贷方"分开的列，请分别选择；如果只有一列"期末余额"，系统会根据科目编码自动判断借贷方向。</p>';
+  balanceColumns.forEach(col => {
+    const currentIdx = mapping[col.key] !== undefined ? mapping[col.key] : -1;
+    let options = '<option value="-1">-- 不使用 --</option>';
+    headers.forEach((h, idx) => {
+      const selected = idx === currentIdx ? 'selected' : '';
+      options += '<option value="' + idx + '" ' + selected + '>' + h + '</option>';
+    });
+    balanceDiv.innerHTML +=
+      '<div class="mapping-item">' +
+        '<label>' + col.label + (col.required ? ' *' : '') + (col.hint || '') + '</label>' +
+        '<select id="mapping_' + col.key + '" onchange="updateMapping(\'' + col.key + '\', this.value)">' +
+        options + '</select>' +
+      '</div>';
+  });
+  container.appendChild(balanceDiv);
+
+  // 渲染可选列
+  const optionalDiv = document.createElement('div');
+  optionalDiv.innerHTML = '<h4 style="color:#2d3748; margin:16px 0 12px;">可选列（发生额/期初）</h4>';
+  optionalDiv.innerHTML += '<p style="color:#e53e3e; font-size:0.85em; margin-bottom:12px;">⚠️ <strong>重要</strong>：本期借方/贷方发生额列为生成利润表所必需！利润表数据取自本年累计发生额，而非期末余额。</p>';
+  optionalColumns.forEach(col => {
+    const currentIdx = mapping[col.key] !== undefined ? mapping[col.key] : -1;
+    let options = '<option value="-1">-- 不使用 --</option>';
+    headers.forEach((h, idx) => {
+      const selected = idx === currentIdx ? 'selected' : '';
+      options += '<option value="' + idx + '" ' + selected + '>' + h + '</option>';
+    });
+    optionalDiv.innerHTML +=
+      '<div class="mapping-item">' +
+        '<label>' + col.label + '</label>' +
+        '<select id="mapping_' + col.key + '" onchange="updateMapping(\'' + col.key + '\', this.value)">' +
+        options + '</select>' +
+      '</div>';
+  });
+  container.appendChild(optionalDiv);
+}
+
+function updateMapping(key, value) {
+  if (value === '-1') {
+    delete mapping[key];
+  } else {
+    mapping[key] = parseInt(value);
+  }
+}
+
+function processData() {
+  // 验证必填列
+  if (mapping.code === undefined || mapping.name === undefined) {
+    showError('请选择：科目编码、科目名称');
+    return;
+  }
+
+  // 验证期末余额：必须三选一
+  const hasClosingBalance = mapping.closingBalance !== undefined;
+  const hasClosingDebit = mapping.closingDebit !== undefined;
+  const hasClosingCredit = mapping.closingCredit !== undefined;
+
+  if (!hasClosingBalance && !hasClosingDebit && !hasClosingCredit) {
+    showError('请至少选择一项期末余额列：期末余额、期末借方余额 或 期末贷方余额');
+    return;
+  }
+
+  showInfoMsg('⏳ 正在生成报表...');
+
+  try {
+    const accountData = parseAccountData();
+    const incomeStatement = generateIncomeStatement(accountData);
+    const balanceSheet = generateBalanceSheet(accountData, incomeStatement);
+
+    generatedReports = {
+      accountData: accountData,
+      balanceSheet: balanceSheet,
+      incomeStatement: incomeStatement
+    };
+
+    showStep3();
+  } catch (err) {
+    console.error(err);
+    showError('报表生成失败：' + err.message);
+  }
+}
+
+function parseAccountData() {
+  const accounts = [];
+
+  for (let i = 0; i < rawData.length; i++) {
+    const row = rawData[i];
+    const code = String(row[mapping.code] || '').trim();
+    const name = String(row[mapping.name] || '').trim();
+
+    if (!code) continue;
+
+    // 标准化科目编码（取前4位）
+    let normalizedCode = code.replace(/\./g, '').replace(/-/g, '').substring(0, 4);
+
+    // 获取期末余额 - 核心逻辑
+    let closingDebitBalance = 0;
+    let closingCreditBalance = 0;
+
+    // 情况1：有单独的期末借方/期末贷方列
+    if (mapping.closingDebit !== undefined) {
+      const val = row[mapping.closingDebit];
+      closingDebitBalance = parseAmount(val);
+    }
+    if (mapping.closingCredit !== undefined) {
+      const val = row[mapping.closingCredit];
+      closingCreditBalance = parseAmount(val);
+    }
+
+    // 情况2：只有一列期末余额，需要根据科目性质判断方向
+    if (mapping.closingBalance !== undefined && closingDebitBalance === 0 && closingCreditBalance === 0) {
+      const val = row[mapping.closingBalance];
+      const amount = parseAmount(val);
+
+      if (amount !== 0) {
+        // 根据科目编码自动判断余额方向
+        const direction = getNormalBalanceDirection(normalizedCode);
+        if (direction === 'debit') {
+          closingDebitBalance = Math.abs(amount);
+        } else {
+          closingCreditBalance = Math.abs(amount);
+        }
+      }
+    }
+
+    // 获取本期发生额
+    let debit = 0, credit = 0;
+    if (mapping.debit !== undefined) {
+      debit = parseAmount(row[mapping.debit]);
+    }
+    if (mapping.credit !== undefined) {
+      credit = parseAmount(row[mapping.credit]);
+    }
+
+    // 获取期初余额
+    let openingDebit = 0, openingCredit = 0;
+    if (mapping.openingDebit !== undefined) {
+      openingDebit = parseAmount(row[mapping.openingDebit]);
+    }
+    if (mapping.openingCredit !== undefined) {
+      openingCredit = parseAmount(row[mapping.openingCredit]);
+    }
+
+    accounts.push({
+      code: normalizedCode,
+      originalCode: code,
+      name: name,
+      closingDebit: closingDebitBalance,
+      closingCredit: closingCreditBalance,
+      debit: debit,
+      credit: credit,
+      openingDebit: openingDebit,
+      openingCredit: openingCredit,
+      raw: row
+    });
+  }
+
+  return accounts;
+}
+
+// 解析金额（处理字符串、逗号分隔等）
+function parseAmount(val) {
+  if (val === '' || val === null || val === undefined) return 0;
+  return parseFloat(String(val).replace(/,/g, '')) || 0;
+}
+
+function generateBalanceSheet(accounts, incomeStatement) {
+  const bsData = {
+    closing: {},
+    opening: {}
+  };
+
+  // 初始化所有 keys
+  const allKeys = [];
+  for (const row of BS_LEFT_ROWS) {
+    if (row.key) allKeys.push(row.key);
+  }
+  for (const row of BS_RIGHT_ROWS) {
+    if (row.key) allKeys.push(row.key);
+  }
+  for (const key of allKeys) {
+    bsData.closing[key] = 0;
+    bsData.opening[key] = 0;
+  }
+
+  for (const acc of accounts) {
+    const accMap = ACCOUNT_MAPPING[acc.code] || manualMappings[acc.code];
+    if (!accMap) continue;
+    if (accMap.type === 'skip') continue; // 跳过1231坏账准备等特殊科目
+
+    const item = accMap.bsItem;
+    if (!item || bsData.closing[item] === undefined) continue;
+
+    // 期末余额
+    let closingBalance = acc.closingDebit - acc.closingCredit;
+    if (closingBalance === 0 && (acc.debit !== 0 || acc.credit !== 0)) {
+      closingBalance = acc.debit - acc.credit;
+    }
+
+    // 期初余额
+    let openingBalance = acc.openingDebit - acc.openingCredit;
+
+    if (accMap.type === 'asset' || accMap.type === 'cost') {
+      if (accMap.contra) {
+        bsData.closing[item] -= Math.abs(closingBalance);
+        bsData.opening[item] -= Math.abs(openingBalance);
+      } else {
+        bsData.closing[item] += closingBalance;
+        bsData.opening[item] += openingBalance;
+      }
+    } else if (accMap.type === 'liability' || accMap.type === 'equity') {
+      bsData.closing[item] += -closingBalance;
+      bsData.opening[item] += -openingBalance;
+    }
+  }
+
+  // 应用坏账准备调整
+  bsData.closing.accountsReceivable -= provisions.ar;
+  bsData.closing.otherReceivables -= provisions.otherReceivables;
+
+  // 计算存货明细
+  // 原材料(1403) + 周转材料(1411) = 其中：原材料
+  bsData.closing.rawMaterials = 0;
+  bsData.opening.rawMaterials = 0;
+  // 库存商品(1405) = 库存商品
+  bsData.closing.finishedGoods = 0;
+  bsData.opening.finishedGoods = 0;
+
+  for (const acc of accounts) {
+    if (acc.code === '1403' || acc.code === '1411') {
+      const bal = acc.closingDebit - acc.closingCredit;
+      const opBal = acc.openingDebit - acc.openingCredit;
+      bsData.closing.rawMaterials += bal;
+      bsData.opening.rawMaterials += opBal;
+    }
+    if (acc.code === '1405') {
+      const bal = acc.closingDebit - acc.closingCredit;
+      const opBal = acc.openingDebit - acc.openingCredit;
+      bsData.closing.finishedGoods += bal;
+      bsData.opening.finishedGoods += opBal;
+    }
+  }
+
+  // 短期借款拆分
+  // 从短期借款中拆分出来的金额放到其他非流动负债中
+  const stSplit = provisions.shortTermSplit || 0;
+  bsData.closing.shortTermBorrowings -= stSplit;
+  bsData.closing.otherNonCurrentLiabilities += stSplit;
+
+  // 未分配利润 = 年初利润分配贷方余额 + 利润表净利润本期数
+  // 获取利润表中的净利润
+  let netProfit = 0;
+  if (incomeStatement && incomeStatement.current) {
+    netProfit = incomeStatement.current.netProfit || 0;
+  }
+  // 获取4104利润分配的年初贷方余额
+  let openingRetained = 0;
+  for (const acc of accounts) {
+    if (acc.code === '4104') {
+      openingRetained = acc.openingCredit - acc.openingDebit;
+      break;
+    }
+  }
+  // 年末未分配利润 = 年初 + 本年净利润
+  bsData.closing.retainedEarnings = openingRetained + netProfit;
+
+  // 辅助求和函数
+  function sum(side, keys) {
+    return keys.reduce((s, k) => s + (side[k] || 0), 0);
+  }
+
+  const currentAssetKeys = ['cash','clearingDeposits','loansToOthers','tradingFinancialAssets','fvThroughPnl','derivativeAssets','notesReceivable','accountsReceivable','receivablesFinancing','prepayments','premiumsReceivable','reinsuranceReceivable','reinsuranceReserve','otherReceivables','reverseRepoAssets','inventory','contractAssets','heldForSaleAssets','nonCurrentDueWithinYear','otherCurrentAssets'];
+  bsData.closing.currentAssetTotal = sum(bsData.closing, currentAssetKeys);
+  bsData.opening.currentAssetTotal = sum(bsData.opening, currentAssetKeys);
+
+  const nonCurrentAssetKeys = ['loansAndAdvances','debtInvestments','availableForSale','otherDebtInvestments','heldToMaturity','longTermReceivables','longTermInvestments','otherEquityInvestments','otherNonCurrentFinAssets','investmentProperty','fixedAssets','constructionInProgress','productiveBiologicalAssets','oilGasAssets','rightOfUseAssets','intangibleAssets','developmentExpenditure','goodwill','deferredExpenses','deferredTaxAssets','otherNonCurrentAssets'];
+  bsData.closing.nonCurrentAssetTotal = sum(bsData.closing, nonCurrentAssetKeys);
+  bsData.opening.nonCurrentAssetTotal = sum(bsData.opening, nonCurrentAssetKeys);
+
+  bsData.closing.totalAssets = bsData.closing.currentAssetTotal + bsData.closing.nonCurrentAssetTotal;
+  bsData.opening.totalAssets = bsData.opening.currentAssetTotal + bsData.opening.nonCurrentAssetTotal;
+
+  const currentLiabilityKeys = ['shortTermBorrowings','centralBankBorrowings','borrowingsFromOthers','tradingFinancialLiabilities','fvThroughPnlLiab','derivativeLiabilities','notesPayable','accountsPayable','advances','contractLiabilities','sellRepo','depositsAndInterbank','agencySecurities','underwritingSecurities','employeePayables','taxPayables','otherPayables','feesAndCommissions','reinsurancePayable','heldForSaleLiabilities','nonCurrentDueWithinYearL','otherCurrentLiabilities'];
+  bsData.closing.currentLiabilityTotal = sum(bsData.closing, currentLiabilityKeys);
+  bsData.opening.currentLiabilityTotal = sum(bsData.opening, currentLiabilityKeys);
+
+  const nonCurrentLiabilityKeys = ['insuranceContractReserve','longTermBorrowings','bondsPayable','leaseLiabilities','longTermPayables','employeePayablesNonCurrent','provisions','deferredIncomeNonCurrent','deferredTaxLiabilities','otherNonCurrentLiabilities'];
+  bsData.closing.nonCurrentLiabilityTotal = sum(bsData.closing, nonCurrentLiabilityKeys);
+  bsData.opening.nonCurrentLiabilityTotal = sum(bsData.opening, nonCurrentLiabilityKeys);
+
+  bsData.closing.totalLiabilities = bsData.closing.currentLiabilityTotal + bsData.closing.nonCurrentLiabilityTotal;
+  bsData.opening.totalLiabilities = bsData.opening.currentLiabilityTotal + bsData.opening.nonCurrentLiabilityTotal;
+
+  const equityKeys = ['shareCapital','otherEquityInstruments','capitalReserve','otherComprehensiveIncome','specialReserve','surplusReserve','generalRiskReserve','retainedEarnings'];
+  bsData.closing.totalEquityParent = sum(bsData.closing, equityKeys);
+  bsData.opening.totalEquityParent = sum(bsData.opening, equityKeys);
+
+  bsData.closing.totalEquity = bsData.closing.totalEquityParent + (bsData.closing.minorityInterests || 0);
+  bsData.opening.totalEquity = bsData.opening.totalEquityParent + (bsData.opening.minorityInterests || 0);
+
+  bsData.closing.totalLiabilitiesAndEquity = bsData.closing.totalLiabilities + bsData.closing.totalEquity;
+  bsData.opening.totalLiabilitiesAndEquity = bsData.opening.totalLiabilities + bsData.opening.totalEquity;
+
+  return bsData;
+}
+
+function generateIncomeStatement(accounts) {
+  const isData = {
+    current: {},
+    prior: {}
+  };
+
+  // 收集并初始化所有 keys
+  const allKeys = [];
+  for (const row of IS_ROWS) {
+    if (row.key) allKeys.push(row.key);
+  }
+  for (const key of allKeys) {
+    isData.current[key] = 0;
+    isData.prior[key] = 0;
+  }
+
+  for (const acc of accounts) {
+    const accMap = ACCOUNT_MAPPING[acc.code];
+    if (!accMap || !accMap.isItem) continue;
+
+    const itemKey = accMap.itemKey;
+    if (!itemKey || isData.current[itemKey] === undefined) continue;
+
+    let amount = 0;
+    // 利润表取本年累计发生额（debit/credit字段），而非期末余额
+    if (accMap.type === 'revenue') {
+      amount = acc.credit || 0;
+    } else if (accMap.type === 'expense') {
+      amount = acc.debit || 0;
+    } else if (accMap.type === 'income_item') {
+      const revenueLike = ['fairValueChange','investmentIncome','otherIncome','assetDisposalIncome','amortizedCostIncome','exchangeIncome','netExposureHedge','nonOperatingIncome','continuingOperations','discontinuedOperations','otherComprehensiveIncomeParent','otherComprehensiveIncomeMinority','totalComprehensiveIncomeParent','totalComprehensiveIncomeMinority','netProfitParent','minorityProfit'];
+      if (revenueLike.includes(itemKey)) {
+        amount = acc.credit || 0;
+      } else {
+        amount = acc.debit || 0;
+      }
+    }
+
+    isData.current[itemKey] += Math.abs(amount);
+  }
+
+  // 计算小计和利润指标
+  isData.current.totalOperatingRevenue = isData.current.revenue + isData.current.otherRevenue + isData.current.interestIncome + isData.current.earnedPremium + isData.current.feeIncome;
+
+  // 营业总成本 = 主营业务成本 + 其他业务成本 + 税金及附加 + 销售费用 + 管理费用 + 研发费用 + 财务费用
+  const totalOperatingCostItems = isData.current.cost + isData.current.otherCost + isData.current.taxSurcharges + isData.current.sellingExpenses + isData.current.adminExpenses + isData.current.rdExpenses + isData.current.financeExpenses;
+
+  isData.current.totalOperatingCost = totalOperatingCostItems;
+
+  // 营业利润 = 营业总收入 - 营业总成本 + 其他收益
+  isData.current.operatingProfit = isData.current.totalOperatingRevenue - totalOperatingCostItems + isData.current.otherIncome;
+
+  isData.current.totalProfit = isData.current.operatingProfit + isData.current.nonOperatingIncome - isData.current.nonOperatingExpenses;
+  isData.current.netProfit = isData.current.totalProfit - isData.current.incomeTax;
+
+  isData.current.totalComprehensiveIncome = isData.current.netProfit + isData.current.otherComprehensiveIncomeParent + isData.current.otherComprehensiveIncomeMinority;
+
+  // prior 保持全 0
+
+  return isData;
+}
+
+function showStep3() {
+  document.getElementById('step2').style.display = 'none';
+  document.getElementById('step3').style.display = 'block';
+  document.getElementById('step-ind-2').classList.remove('active');
+  document.getElementById('step-ind-2').classList.add('done');
+  document.getElementById('step-ind-3').classList.add('active');
+
+  renderBalanceSheet();
+  renderIncomeStatement();
+  renderReconciliation();
+  renderUnmappedAccounts();
+}
+
+function renderBalanceSheet() {
+  const bs = generatedReports.balanceSheet;
+
+  let html = '';
+
+  html += '<div class="summary-bar">' +
+    '<div class="summary-item"><div class="label">资产总计</div><div class="value">' + formatNum(bs.closing.totalAssets) + '</div></div>' +
+    '<div class="summary-item"><div class="label">负债和所有者权益总计</div><div class="value">' + formatNum(bs.closing.totalLiabilitiesAndEquity) + '</div></div>' +
+    '<div class="summary-item"><div class="label">流动资产</div><div class="value">' + formatNum(bs.closing.currentAssetTotal) + '</div></div>' +
+    '<div class="summary-item"><div class="label">流动负债</div><div class="value">' + formatNum(bs.closing.currentLiabilityTotal) + '</div></div>' +
+  '</div>';
+
+  const diff = bs.closing.totalAssets - bs.closing.totalLiabilitiesAndEquity;
+  if (Math.abs(diff) > 0.01) {
+    html += '<div class="balance-check warn">⚠️ 资产负债表不平衡！差异：' + formatNum(diff) + '（可能存在未识别的科目，请检查映射配置）</div>';
+  } else {
+    html += '<div class="balance-check ok">✅ 资产负债表平衡：资产总计 = 负债和所有者权益总计</div>';
+  }
+
+  html += '<table class="financial-table">' +
+    '<thead><tr><th>项目（资产）</th><th>行次</th><th>期末余额</th><th>期初余额</th><th>项目（负债和所有者权益）</th><th>行次</th><th>期末余额</th><th>期初余额</th></tr></thead><tbody>';
+
+  let leftLine = 1, rightLine = 1;
+  const maxRows = Math.max(BS_LEFT_ROWS.length, BS_RIGHT_ROWS.length);
+
+  for (let i = 0; i < maxRows; i++) {
+    const l = BS_LEFT_ROWS[i];
+    const r = BS_RIGHT_ROWS[i];
+
+    let lClass = '', rClass = '';
+    let lLabel = '', lLine = '', lClosing = '', lOpening = '';
+    let rLabel = '', rLine = '', rClosing = '', rOpening = '';
+
+    if (l) {
+      if (l.type === 'section') { lClass = 'group-header'; lLabel = '<strong>' + l.label + '</strong>'; }
+      else if (l.type === 'item') { lClass = 'item-name'; lLabel = '<span class="item-name">' + l.label + '</span>'; lClosing = formatNum(bs.closing[l.key]); lOpening = formatNum(bs.opening[l.key]); }
+      else if (l.type === 'sub') {
+        lClass = 'item-name';
+        lLabel = '<span class="item-name" style="padding-left:48px">' + l.label + '</span>';
+        if (l.key) { lClosing = formatNum(bs.closing[l.key]); lOpening = formatNum(bs.opening[l.key]); }
+      }
+      else if (l.type === 'subtotal') { lClass = 'subtotal'; lLabel = '<strong>' + l.label + '</strong>'; lClosing = formatNum(bs.closing[l.key]); lOpening = formatNum(bs.opening[l.key]); }
+      else if (l.type === 'total') { lClass = 'total'; lLabel = '<strong>' + l.label + '</strong>'; lClosing = formatNum(bs.closing[l.key]); lOpening = formatNum(bs.opening[l.key]); }
+      lLine = leftLine++;
+    }
+
+    if (r) {
+      if (r.type === 'section') { rClass = 'group-header'; rLabel = '<strong>' + r.label + '</strong>'; }
+      else if (r.type === 'item') { rClass = 'item-name'; rLabel = '<span class="item-name">' + r.label + '</span>'; rClosing = formatNum(bs.closing[r.key]); rOpening = formatNum(bs.opening[r.key]); }
+      else if (r.type === 'sub') {
+        rClass = 'item-name';
+        rLabel = '<span class="item-name" style="padding-left:48px">' + r.label + '</span>';
+        if (r.key) { rClosing = formatNum(bs.closing[r.key]); rOpening = formatNum(bs.opening[r.key]); }
+      }
+      else if (r.type === 'subtotal') { rClass = 'subtotal'; rLabel = '<strong>' + r.label + '</strong>'; rClosing = formatNum(bs.closing[r.key]); rOpening = formatNum(bs.opening[r.key]); }
+      else if (r.type === 'total') { rClass = 'total'; rLabel = '<strong>' + r.label + '</strong>'; rClosing = formatNum(bs.closing[r.key]); rOpening = formatNum(bs.opening[r.key]); }
+      rLine = rightLine++;
+    }
+
+    html += '<tr>';
+    html += '<td class="' + lClass + '">' + lLabel + '</td>';
+    html += '<td class="' + lClass + '" style="text-align:center;">' + lLine + '</td>';
+    html += '<td class="num ' + lClass + '">' + lClosing + '</td>';
+    html += '<td class="num ' + lClass + '">' + lOpening + '</td>';
+    html += '<td class="' + rClass + '">' + rLabel + '</td>';
+    html += '<td class="' + rClass + '" style="text-align:center;">' + rLine + '</td>';
+    html += '<td class="num ' + rClass + '">' + rClosing + '</td>';
+    html += '<td class="num ' + rClass + '">' + rOpening + '</td>';
+    html += '</tr>';
+  }
+
+  html += '</tbody></table>';
+  document.getElementById('balanceSheetContent').innerHTML = html;
+}
+
+function renderIncomeStatement() {
+  const is = generatedReports.incomeStatement;
+
+  let html = '';
+  html += '<div class="summary-bar">' +
+    '<div class="summary-item"><div class="label">营业总收入</div><div class="value">' + formatNum(is.current.totalOperatingRevenue) + '</div></div>' +
+    '<div class="summary-item"><div class="label">营业利润</div><div class="value">' + formatNum(is.current.operatingProfit) + '</div></div>' +
+    '<div class="summary-item"><div class="label">利润总额</div><div class="value">' + formatNum(is.current.totalProfit) + '</div></div>' +
+    '<div class="summary-item"><div class="label">净利润</div><div class="value">' + formatNum(is.current.netProfit) + '</div></div>' +
+  '</div>';
+
+  html += '<table class="financial-table"><thead><tr><th>项目</th><th>行次</th><th>本期金额</th><th>上期金额</th></tr></thead><tbody>';
+
+  let lineNo = 1;
+  for (const row of IS_ROWS) {
+    let rowClass = '';
+    let label = '';
+    let currentAmt = '';
+    let priorAmt = '';
+
+    if (row.type === 'section') {
+      rowClass = 'group-header';
+      label = '<strong>' + row.label + '</strong>';
+    } else if (row.type === 'item') {
+      rowClass = 'item-name';
+      label = '<span class="item-name">' + row.label + '</span>';
+      currentAmt = formatNum(is.current[row.key]);
+      priorAmt = formatNum(is.prior[row.key]);
+    } else if (row.type === 'sub') {
+      rowClass = 'item-name';
+      label = '<span class="item-name" style="padding-left:48px">' + row.label + '</span>';
+    } else if (row.type === 'subtotal') {
+      rowClass = 'subtotal';
+      label = '<strong>' + row.label + '</strong>';
+      currentAmt = formatNum(is.current[row.key]);
+      priorAmt = formatNum(is.prior[row.key]);
+    } else if (row.type === 'calc') {
+      rowClass = 'subtotal';
+      label = '<strong>' + row.label + '</strong>';
+      currentAmt = formatNum(is.current[row.key]);
+      priorAmt = formatNum(is.prior[row.key]);
+    }
+
+    html += '<tr class="' + rowClass + '">';
+    html += '<td class="' + rowClass + '">' + label + '</td>';
+    html += '<td style="text-align:center;">' + lineNo++ + '</td>';
+    html += '<td class="num ' + rowClass + '">' + currentAmt + '</td>';
+    html += '<td class="num ' + rowClass + '">' + priorAmt + '</td>';
+    html += '</tr>';
+  }
+
+  html += '</tbody></table>';
+  document.getElementById('incomeStatementContent').innerHTML = html;
+}
+
+function renderReconciliation() {
+  const bs = generatedReports.balanceSheet;
+  const accounts = generatedReports.accountData || [];
+  const diff = bs.closing.totalAssets - bs.closing.totalLiabilitiesAndEquity;
+
+  let html = '';
+
+  // 1. 试算平衡检查
+  html += '<h3 style="color:#2d3748; margin-bottom:16px;">📋 试算平衡检查</h3>';
+  let totalDebit = 0, totalCredit = 0;
+  for (const acc of accounts) {
+    totalDebit += acc.closingDebit || 0;
+    totalCredit += acc.closingCredit || 0;
+  }
+  const tbDiff = totalDebit - totalCredit;
+  html += '<table class="financial-table">';
+  html += '<thead><tr><th>项目</th><th>金额</th></tr></thead>';
+  html += '<tbody>';
+  html += '<tr><td>期末借方合计</td><td class="num">' + formatNum(totalDebit) + '</td></tr>';
+  html += '<tr><td>期末贷方合计</td><td class="num">' + formatNum(totalCredit) + '</td></tr>';
+  html += '<tr class="subtotal"><td><strong>试算差异（借-贷）</strong></td><td class="num"><strong>' + formatNum(tbDiff) + '</strong></td></tr>';
+  html += '</tbody></table>';
+  if (Math.abs(tbDiff) > 0.01) {
+    html += '<div class="balance-check warn" style="margin-top:12px;">⚠️ 科目余额表本身不平衡！差异 ' + formatNum(tbDiff) + '，请先检查科目余额表数据是否完整准确</div>';
+  } else {
+    html += '<div class="success-msg" style="margin-top:12px;">✅ 科目余额表试算平衡</div>';
+  }
+
+  // 2. 资产负债表平衡检查
+  html += '<h3 style="color:#2d3748; margin:24px 0 16px;">📊 资产负债表平衡检查</h3>';
+
+  const absDiff = Math.abs(diff);
+  if (absDiff < 0.01) {
+    html += '<div class="success-msg" style="font-size:1.1em;">✅ 资产负债表平衡！差异为 0</div>';
+  } else {
+    html += '<div class="balance-check warn" style="font-size:1.1em; margin-bottom:20px;">⚠️ 资产负债表不平衡，差异：' + formatNum(diff) + '</div>';
+  }
+
+  html += '<table class="financial-table" style="margin-top:20px;">';
+  html += '<thead><tr><th>项目</th><th>金额</th></tr></thead>';
+  html += '<tbody>';
+  html += '<tr><td>资产总计</td><td class="num">' + formatNum(bs.closing.totalAssets) + '</td></tr>';
+  html += '<tr><td>负债合计</td><td class="num">' + formatNum(bs.closing.totalLiabilities) + '</td></tr>';
+  html += '<tr><td>所有者权益合计</td><td class="num">' + formatNum(bs.closing.totalEquity) + '</td></tr>';
+  html += '<tr><td>负债和所有者权益总计</td><td class="num">' + formatNum(bs.closing.totalLiabilitiesAndEquity) + '</td></tr>';
+  html += '<tr class="subtotal"><td><strong>差异（资产 - 负债权益）</strong></td><td class="num"><strong>' + formatNum(diff) + '</strong></td></tr>';
+  html += '</tbody></table>';
+
+  // 调整项明细
+  html += '<h3 style="color:#2d3748; margin:24px 0 16px;">📝 坏账准备调整明细</h3>';
+  if (detectedBadDebtTotal > 0) {
+    html += '<div style="margin-bottom:12px; padding:10px 14px; background:#fff3cd; border:1px solid #ffeaa7; border-radius:6px; font-size:0.9em; color:#856404;">';
+    html += '科目余额表检测到 <strong>坏账准备(1231)</strong> 期末余额：<strong>' + formatNum(detectedBadDebtTotal) + '</strong>';
+    const totalProv = provisions.ar + provisions.otherReceivables;
+    if (totalProv > 0) {
+      const provDiff = totalProv - detectedBadDebtTotal;
+      if (Math.abs(provDiff) < 0.01) {
+        html += ' ｜ <span style="color:#155724;">✅ 已全部分配</span>';
+      } else {
+        html += ' ｜ <span style="color:#721c24;">⚠️ 分配合计 ' + formatNum(totalProv) + '，相差 ' + formatNum(provDiff) + '</span>';
+      }
+    } else {
+      html += ' ｜ <span style="color:#721c24;">⚠️ 尚未输入分配金额，请在第二步调整项中输入</span>';
+    }
+    html += '</div>';
+  }
+  html += '<table class="financial-table">';
+  html += '<thead><tr><th>调整项目</th><th>调整金额</th><th>影响科目</th></tr></thead>';
+  html += '<tbody>';
+  html += '<tr><td>应收账款坏账准备</td><td class="num">' + formatNum(provisions.ar) + '</td><td>冲减应收账款</td></tr>';
+  html += '<tr><td>其他应收款坏账准备</td><td class="num">' + formatNum(provisions.otherReceivables) + '</td><td>冲减其他应收款</td></tr>';
+  html += '<tr class="subtotal"><td><strong>分配合计</strong></td><td class="num"><strong>' + formatNum(provisions.ar + provisions.otherReceivables) + '</strong></td><td></td></tr>';
+  if (detectedBadDebtTotal > 0) {
+    html += '<tr><td>1231坏账准备总额</td><td class="num">' + formatNum(detectedBadDebtTotal) + '</td><td>科目余额表检测值</td></tr>';
+  }
+  html += '</tbody></table>';
+
+  // 3. 利润表与本年利润对比
+  html += '<h3 style="color:#2d3748; margin:24px 0 16px;">💼 利润表与本年利润(4103)对比</h3>';
+  const is = generatedReports.incomeStatement;
+  const isNetProfit = (is && is.current) ? (is.current.netProfit || 0) : 0;
+  // 找4103
+  let acc4103 = 0;
+  for (const acc of accounts) {
+    if (acc.code === '4103') {
+      acc4103 = acc.closingCredit - acc.closingDebit;
+      break;
+    }
+  }
+  const profitDiff = isNetProfit - acc4103;
+  html += '<table class="financial-table">';
+  html += '<thead><tr><th>项目</th><th>金额</th></tr></thead>';
+  html += '<tbody>';
+  html += '<tr><td>利润表净利润</td><td class="num">' + formatNum(isNetProfit) + '</td></tr>';
+  html += '<tr><td>4103本年利润</td><td class="num">' + formatNum(acc4103) + '</td></tr>';
+  html += '<tr class="subtotal"><td><strong>差异</strong></td><td class="num"><strong>' + formatNum(profitDiff) + '</strong></td></tr>';
+  html += '</tbody></table>';
+  if (Math.abs(profitDiff) > 0.01) {
+    html += '<div style="margin-top:12px; padding:10px 14px; background:#fff3cd; border:1px solid #ffeaa7; border-radius:6px; font-size:0.9em; color:#856404;">';
+    html += '💡 利润表计算的净利润与4103本年利润不一致，差异 ' + formatNum(profitDiff) + '。';
+    html += '利润表取本期累计发生额（借方/贷方），而4103取期末余额。请检查列映射是否正确关联了"本期借方"和"本期贷方"列。</div>';
+  }
+
+  document.getElementById('reconciliationContent').innerHTML = html;
+}
+
+function renderUnmappedAccounts() {
+  const accounts = generatedReports.accountData || [];
+  const unmapped = [];
+
+  for (const acc of accounts) {
+    const mapped = ACCOUNT_MAPPING[acc.code] || manualMappings[acc.code];
+    if (!mapped || mapped.type === 'skip') {
+      if (mapped && mapped.type === 'skip') continue; // 1231坏账准备已特殊处理，不显示为未映射
+      if (acc.closingDebit !== 0 || acc.closingCredit !== 0) {
+        unmapped.push({
+          code: acc.code,
+          originalCode: acc.originalCode,
+          name: acc.name,
+          balance: acc.closingDebit - acc.closingCredit
+        });
+      }
+    }
+  }
+
+  let html = '';
+
+  if (unmapped.length === 0) {
+    html += '<div class="success-msg">✅ 所有科目均已正确识别映射</div>';
+  } else {
+    html += '<div class="balance-check warn" style="margin-bottom:20px;">⚠️ 发现 ' + unmapped.length + ' 个未识别科目，请在下方手动指定映射</div>';
+
+    html += '<table class="financial-table">';
+    html += '<thead><tr><th>科目编码</th><th>科目名称</th><th>期末余额</th><th>映射到报表项目</th></tr></thead>';
+    html += '<tbody>';
+
+    const targetItems = [
+      { key: 'cash', label: '货币资金' },
+      { key: 'notesReceivable', label: '应收票据' },
+      { key: 'accountsReceivable', label: '应收账款' },
+      { key: 'prepayments', label: '预付款项' },
+      { key: 'otherReceivables', label: '其他应收款' },
+      { key: 'inventory', label: '存货' },
+      { key: 'otherCurrentAssets', label: '其他流动资产' },
+      { key: 'fixedAssets', label: '固定资产' },
+      { key: 'constructionInProgress', label: '在建工程' },
+      { key: 'intangibleAssets', label: '无形资产' },
+      { key: 'deferredExpenses', label: '长期待摊费用' },
+      { key: 'deferredTaxAssets', label: '递延所得税资产' },
+      { key: 'otherNonCurrentAssets', label: '其他非流动资产' },
+      { key: 'shortTermBorrowings', label: '短期借款' },
+      { key: 'notesPayable', label: '应付票据' },
+      { key: 'accountsPayable', label: '应付账款' },
+      { key: 'advances', label: '预收款项' },
+      { key: 'employeePayables', label: '应付职工薪酬' },
+      { key: 'taxPayables', label: '应交税费' },
+      { key: 'otherPayables', label: '其他应付款' },
+      { key: 'otherCurrentLiabilities', label: '其他流动负债' },
+      { key: 'longTermBorrowings', label: '长期借款' },
+      { key: 'longTermPayables', label: '长期应付款' },
+      { key: 'deferredTaxLiabilities', label: '递延所得税负债' },
+      { key: 'otherNonCurrentLiabilities', label: '其他非流动负债' },
+      { key: 'shareCapital', label: '实收资本' },
+      { key: 'capitalReserve', label: '资本公积' },
+      { key: 'surplusReserve', label: '盈余公积' },
+      { key: 'retainedEarnings', label: '未分配利润' },
+      { key: 'ignore', label: '忽略此科目' }
+    ];
+
+    for (const acc of unmapped) {
+      html += '<tr>';
+      html += '<td>' + acc.originalCode + '</td>';
+      html += '<td>' + acc.name + '</td>';
+      html += '<td class="num">' + formatNum(acc.balance) + '</td>';
+      html += '<td><select id="manual_' + acc.code + '" onchange="applyManualMapping(\'' + acc.code + '\', this.value)" style="padding:6px 10px; border:1px solid #e2e8f0; border-radius:4px;">';
+      html += '<option value="">-- 请选择 --</option>';
+      for (const item of targetItems) {
+        html += '<option value="' + item.key + '">' + item.label + '</option>';
+      }
+      html += '</select></td>';
+      html += '</tr>';
+    }
+
+    html += '</tbody></table>';
+
+    html += '<div style="margin-top:20px;"><button class="btn" onclick="regenerateReports()">🔄 重新生成报表</button></div>';
+  }
+
+  document.getElementById('unmappedAccountsContent').innerHTML = html;
+}
+
+function applyManualMapping(code, targetKey) {
+  if (!targetKey) {
+    delete manualMappings[code];
+    return;
+  }
+
+  if (targetKey === 'ignore') {
+    manualMappings[code] = null; // 标记为忽略
+    return;
+  }
+
+  // 根据目标项目推断科目类型
+  let type = 'asset';
+  let category = 'currentAsset';
+  const liabilityItems = ['shortTermBorrowings', 'notesPayable', 'accountsPayable', 'advances', 'employeePayables', 'taxPayables', 'otherPayables', 'otherCurrentLiabilities', 'longTermBorrowings', 'longTermPayables', 'deferredTaxLiabilities', 'otherNonCurrentLiabilities'];
+  const equityItems = ['shareCapital', 'capitalReserve', 'surplusReserve', 'retainedEarnings'];
+  const nonCurrentAssetItems = ['fixedAssets', 'constructionInProgress', 'intangibleAssets', 'deferredExpenses', 'deferredTaxAssets', 'otherNonCurrentAssets'];
+
+  if (liabilityItems.includes(targetKey)) {
+    type = 'liability';
+    category = nonCurrentAssetItems.includes(targetKey) ? 'nonCurrentLiability' : 'currentLiability';
+  } else if (equityItems.includes(targetKey)) {
+    type = 'equity';
+    category = 'equity';
+  } else if (nonCurrentAssetItems.includes(targetKey)) {
+    type = 'asset';
+    category = 'nonCurrentAsset';
+  }
+
+  manualMappings[code] = {
+    name: '手动映射',
+    type: type,
+    category: category,
+    bsItem: targetKey
+  };
+}
+
+function regenerateReports() {
+  const accountData = parseAccountData();
+  const incomeStatement = generateIncomeStatement(accountData);
+  const balanceSheet = generateBalanceSheet(accountData, incomeStatement);
+
+  generatedReports = {
+    accountData: accountData,
+    balanceSheet: balanceSheet,
+    incomeStatement: incomeStatement
+  };
+
+  renderBalanceSheet();
+  renderIncomeStatement();
+  renderReconciliation();
+  renderUnmappedAccounts();
+
+  document.querySelector('.tab.active').classList.remove('active');
+  document.querySelectorAll('.tab')[0].classList.add('active');
+  document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+  document.getElementById('balanceSheet').classList.add('active');
+}
+
+function switchTab(tabName) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+  event.target.classList.add('active');
+  document.getElementById(tabName).classList.add('active');
+}
+
+function resetToStep(step) {
+  document.getElementById('step' + step).style.display = step == 1 ? 'block' : 'none';
+  document.getElementById('step' + (step == 1 ? 2 : 1)).style.display = 'none';
+  document.getElementById('step-ind-1').classList.remove('active', 'done');
+  document.getElementById('step-ind-2').classList.remove('active', 'done');
+  document.getElementById('step-ind-3').classList.remove('active', 'done');
+  if (step == 1) {
+    rawData = [];
+    headers = [];
+    mapping = {};
+    generatedReports = {};
+    resetUploadArea();
+  }
+}
+
+function showError(msg) {
+  const existing = document.querySelector('.error-msg');
+  if (existing) existing.remove();
+  const div = document.createElement('div');
+  div.className = 'error-msg';
+  div.textContent = '❌ ' + msg;
+  const card = document.getElementById('step2').style.display !== 'none' ? document.getElementById('step2') :
+               document.getElementById('step3').style.display !== 'none' ? document.getElementById('step3') :
+               document.getElementById('step1');
+  card.insertBefore(div, card.children[1]);
+  setTimeout(() => div.remove(), 5000);
+}
+
+function showInfoMsg(msg) {
+  const existing = document.querySelector('.info-msg');
+  if (existing) existing.remove();
+  const div = document.createElement('div');
+  div.className = 'info-msg';
+  div.textContent = msg;
+  const card = document.getElementById('step3');
+  card.insertBefore(div, card.children[1]);
+  setTimeout(() => div.remove(), 3000);
+}
+
+function formatNum(n) {
+  if (n === undefined || n === null || isNaN(n)) return '0.00';
+  return Number(n).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function exportToExcel(type) {
+  if (!generatedReports.balanceSheet) return;
+
+  const wb = XLSX.utils.book_new();
+
+  if (type === 'balanceSheet') {
+    const bs = generatedReports.balanceSheet;
+    const aoa = [
+      ['资产负债表'],
+      ['编制单位：', '', '', '', '', '', '', '日期：' + new Date().toLocaleDateString('zh-CN')],
+      ['项目（资产）', '行次', '期末余额', '期初余额', '项目（负债和所有者权益）', '行次', '期末余额', '期初余额']
+    ];
+
+    let leftLine = 1, rightLine = 1;
+    const maxRows = Math.max(BS_LEFT_ROWS.length, BS_RIGHT_ROWS.length);
+    for (let i = 0; i < maxRows; i++) {
+      const l = BS_LEFT_ROWS[i];
+      const r = BS_RIGHT_ROWS[i];
+      const row = [];
+      if (l) {
+        row.push(l.label);
+        row.push(leftLine++);
+        if (l.key && (l.type === 'item' || l.type === 'sub' || l.type === 'subtotal' || l.type === 'total')) {
+          row.push(bs.closing[l.key]);
+          row.push(bs.opening[l.key]);
+        } else {
+          row.push('');
+          row.push('');
+        }
+      } else {
+        row.push('', '', '', '');
+      }
+      if (r) {
+        row.push(r.label);
+        row.push(rightLine++);
+        if (r.key && (r.type === 'item' || r.type === 'sub' || r.type === 'subtotal' || r.type === 'total')) {
+          row.push(bs.closing[r.key]);
+          row.push(bs.opening[r.key]);
+        } else {
+          row.push('');
+          row.push('');
+        }
+      } else {
+        row.push('', '', '', '');
+      }
+      aoa.push(row);
+    }
+
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws['!cols'] = [{ wch: 40 }, { wch: 8 }, { wch: 18 }, { wch: 18 }, { wch: 40 }, { wch: 8 }, { wch: 18 }, { wch: 18 }];
+    ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 7 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 6 } }];
+    XLSX.utils.book_append_sheet(wb, ws, '资产负债表');
+    XLSX.writeFile(wb, '资产负债表_' + new Date().toISOString().slice(0, 10) + '.xlsx');
+  } else {
+    const is = generatedReports.incomeStatement;
+    const aoa = [
+      ['利润表'],
+      ['编制单位：', '', '', '日期：' + new Date().toLocaleDateString('zh-CN')],
+      ['项目', '行次', '本期金额', '上期金额']
+    ];
+
+    let lineNo = 1;
+    for (const row of IS_ROWS) {
+      const line = [row.label, lineNo++, '', ''];
+      if (row.key && (row.type === 'item' || row.type === 'subtotal' || row.type === 'calc')) {
+        line[2] = is.current[row.key];
+        line[3] = is.prior[row.key];
+      }
+      aoa.push(line);
+    }
+
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws['!cols'] = [{ wch: 60 }, { wch: 8 }, { wch: 18 }, { wch: 18 }];
+    ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 3 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 2 } }];
+    XLSX.utils.book_append_sheet(wb, ws, '利润表');
+    XLSX.writeFile(wb, '利润表_' + new Date().toISOString().slice(0, 10) + '.xlsx');
+  }
+}
+
+function exportAllToExcel() {
+  if (!generatedReports.balanceSheet) return;
+
+  const wb = XLSX.utils.book_new();
+
+  // 资产负债表
+  const bs = generatedReports.balanceSheet;
+  const bsAoa = [
+    ['资产负债表'],
+    ['编制单位：', '', '', '', '', '', '', '日期：' + new Date().toLocaleDateString('zh-CN')],
+    ['项目（资产）', '行次', '期末余额', '期初余额', '项目（负债和所有者权益）', '行次', '期末余额', '期初余额']
+  ];
+
+  let leftLine = 1, rightLine = 1;
+  const maxRows = Math.max(BS_LEFT_ROWS.length, BS_RIGHT_ROWS.length);
+  for (let i = 0; i < maxRows; i++) {
+    const l = BS_LEFT_ROWS[i];
+    const r = BS_RIGHT_ROWS[i];
+    const row = [];
+    if (l) {
+      row.push(l.label);
+      row.push(leftLine++);
+      if (l.key && (l.type === 'item' || l.type === 'subtotal' || l.type === 'total')) {
+        row.push(bs.closing[l.key]);
+        row.push(bs.opening[l.key]);
+      } else {
+        row.push('');
+        row.push('');
+      }
+    } else {
+      row.push('', '', '', '');
+    }
+    if (r) {
+      row.push(r.label);
+      row.push(rightLine++);
+      if (r.key && (r.type === 'item' || r.type === 'subtotal' || r.type === 'total')) {
+        row.push(bs.closing[r.key]);
+        row.push(bs.opening[r.key]);
+      } else {
+        row.push('');
+        row.push('');
+      }
+    } else {
+      row.push('', '', '', '');
+    }
+    bsAoa.push(row);
+  }
+
+  const ws1 = XLSX.utils.aoa_to_sheet(bsAoa);
+  ws1['!cols'] = [{ wch: 40 }, { wch: 8 }, { wch: 18 }, { wch: 18 }, { wch: 40 }, { wch: 8 }, { wch: 18 }, { wch: 18 }];
+  ws1['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 7 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 6 } }];
+  XLSX.utils.book_append_sheet(wb, ws1, '资产负债表');
+
+  // 利润表
+  const is = generatedReports.incomeStatement;
+  const isAoa = [
+    ['利润表'],
+    ['编制单位：', '', '', '日期：' + new Date().toLocaleDateString('zh-CN')],
+    ['项目', '行次', '本期金额', '上期金额']
+  ];
+
+  let lineNo = 1;
+  for (const row of IS_ROWS) {
+    const line = [row.label, lineNo++, '', ''];
+    if (row.key && (row.type === 'item' || row.type === 'subtotal' || row.type === 'calc')) {
+      line[2] = is.current[row.key];
+      line[3] = is.prior[row.key];
+    }
+    isAoa.push(line);
+  }
+
+  const ws2 = XLSX.utils.aoa_to_sheet(isAoa);
+  ws2['!cols'] = [{ wch: 60 }, { wch: 8 }, { wch: 18 }, { wch: 18 }];
+  ws2['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 3 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 2 } }];
+  XLSX.utils.book_append_sheet(wb, ws2, '利润表');
+
+  XLSX.writeFile(wb, '财务报表_' + new Date().toISOString().slice(0, 10) + '.xlsx');
+}
+
+init();
+</script>
+</body>
+</html>
